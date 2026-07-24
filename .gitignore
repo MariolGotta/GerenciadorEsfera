@@ -6,6 +6,7 @@ public/
 .docs-path
 esfera.db
 documentos/
+templates/
 *.db
 *.db-shm
 *.db-wal
