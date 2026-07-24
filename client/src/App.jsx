@@ -8,6 +8,7 @@ import DocumentsPage from './pages/Documents/DocumentsPage'
 import SettingsPage from './pages/Settings/SettingsPage'
 import UsersPage from './pages/Users/UsersPage'
 import HoursPage from './pages/Hours/HoursPage'
+import BirthdaysPage from './pages/Birthdays/BirthdaysPage'
 import LoginPage from './pages/Login/LoginPage'
 import Toast from './components/Toast'
 
@@ -114,6 +115,7 @@ export default function App() {
               : <Navigate to="/clientes" replace />
           } />
           <Route path="/horas" element={<HoursPage addToast={addToast} currentUser={currentUser} />} />
+          <Route path="/aniversarios" element={<BirthdaysPage />} />
           <Route path="/configuracoes" element={<SettingsPage addToast={addToast} currentUser={currentUser} />} />
           <Route path="*" element={<Navigate to="/clientes" replace />} />
         </Routes>

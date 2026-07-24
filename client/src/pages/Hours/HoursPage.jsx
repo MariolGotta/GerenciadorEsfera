@@ -41,7 +41,7 @@ export default function HoursPage({ addToast, currentUser }) {
   const [loading,    setLoading]    = useState(false)
   const [saving,     setSaving]     = useState(false)
 
-  const isAdmin = currentUser?.role === 'admin'
+  const isAdmin = currentUser?.role === 'admin' || currentUser?.role === 'owner'
   const preview = calcHours(form.start_time, form.end_time)
 
   const loadEntries = useCallback(async () => {

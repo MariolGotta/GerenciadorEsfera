@@ -20,6 +20,7 @@ export default function ClientForm({ client, onSave, onCancel, onDelete, loading
     phone:           client?.phone        || '',
     project_type:    client?.project_type || '',
     notes:           client?.notes        || '',
+    birth_date:      client?.birth_date   || '',
     // Endereço residencial
     rua:             client?.rua      || '',
     num:             client?.num      || '',
@@ -94,6 +95,11 @@ export default function ClientForm({ client, onSave, onCancel, onDelete, loading
               <label className="label">Telefone / WhatsApp</label>
               <input className="input" value={form.phone}
                 onChange={e => set('phone', e.target.value)} placeholder="(11) 99999-9999" />
+            </div>
+            <div>
+              <label className="label">Data de Nascimento</label>
+              <input className="input" type="date" value={form.birth_date}
+                onChange={e => set('birth_date', e.target.value)} />
             </div>
           </div>
         </div>

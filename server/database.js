@@ -70,6 +70,8 @@ function createTables() {
   if (!clientCols.includes('quadra'))         db.exec("ALTER TABLE clients ADD COLUMN quadra TEXT")
   if (!clientCols.includes('quarteirao'))     db.exec("ALTER TABLE clients ADD COLUMN quarteirao TEXT")
   if (!clientCols.includes('zona'))           db.exec("ALTER TABLE clients ADD COLUMN zona TEXT")
+  // Data de nascimento
+  if (!clientCols.includes('birth_date'))     db.exec("ALTER TABLE clients ADD COLUMN birth_date TEXT")
 
   // Migração: projetos
   const projectCols = db.prepare("PRAGMA table_info(projects)").all().map(c => c.name)
@@ -457,6 +459,27 @@ function getAllSettings() {
   return Object.fromEntries(rows.map(r => [r.key, r.value]))
 }
 
+function getBirthdaysThisWeek() {
+  const clients = db.prepare(
+    "SELECT id, name, phone, birth_date FROM clients WHERE birth_date IS NOT NULL AND birth_date != ''"
+  ).all()
+
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+
+  return clients
+    .map(c => {
+      const parts = c.birth_date.split('-').map(Number)
+      const month = parts[1], day = parts[2]
+      let bd = new Date(today.getFullYear(), month - 1, day)
+      if (bd < today) bd = new Date(today.getFullYear() + 1, month - 1, day)
+      const daysUntil = Math.round((bd - today) / (1000 * 60 * 60 * 24))
+      return { ...c, days_until: daysUntil, birthday_fmt: `${String(day).padStart(2,'0')}/${String(month).padStart(2,'0')}` }
+    })
+    .filter(c => c.days_until <= 7)
+    .sort((a, b) => a.days_until - b.days_until)
+}
+
 module.exports = {
   initialize,
   getDbPath,
@@ -479,5 +502,6 @@ module.exports = {
   createAppUser, updateAppUser, deleteAppUser,
   // time entries
   listTimeEntries, getTimeEntry, createTimeEntry, updateTimeEntry, deleteTimeEntry,
-  getTimeSummary, getClientHoursSummary
+  getTimeSummary, getClientHoursSummary,
+  getBirthdaysThisWeek
 }

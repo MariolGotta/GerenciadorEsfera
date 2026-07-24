@@ -5,6 +5,7 @@ const baseNav = [
   { to: '/projetos',      icon: '📋', label: 'Projetos', badge: true },
   { to: '/documentos',    icon: '📄', label: 'Documentos' },
   { to: '/horas',         icon: '⏱️', label: 'Horas' },
+  { to: '/aniversarios',  icon: '🎂', label: 'Aniversários' },
 ]
 
 const adminNav = [
@@ -16,8 +17,11 @@ const employeeNav = [
   { to: '/configuracoes', icon: '⚙️', label: 'Configurações' },
 ]
 
+const ROLE_LABEL = { owner: 'Owner', admin: 'Admin', employee: 'Funcionário' }
+
 export default function Sidebar({ unreadEvents = 0, onLogout, currentUser }) {
-  const extraNav = currentUser?.role === 'admin' ? adminNav : employeeNav
+  const role = currentUser?.role
+  const extraNav = (role === 'admin' || role === 'owner') ? adminNav : employeeNav
   const nav = [...baseNav, ...extraNav]
 
   return (
@@ -58,9 +62,7 @@ export default function Sidebar({ unreadEvents = 0, onLogout, currentUser }) {
         {currentUser && (
           <div className="text-xs text-esfera-400 truncate mb-1">
             <span className="text-esfera-300 font-medium">{currentUser.name || currentUser.username}</span>
-            <span className="ml-1 opacity-60">
-              {currentUser.role === 'admin' ? '· Admin' : '· Funcionário'}
-            </span>
+            <span className="ml-1 opacity-60">· {ROLE_LABEL[currentUser.role] || 'Funcionário'}</span>
           </div>
         )}
         {onLogout && (

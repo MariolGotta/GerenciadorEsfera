@@ -18,7 +18,7 @@ router.get('/', (req, res) => {
   try {
     const { role, userId } = req.user
     const clientId = req.query.clientId ? Number(req.query.clientId) : null
-    const adminView = role === 'admin' || clientId != null
+    const adminView = role === 'admin' || role === 'owner' || clientId != null
     const entries = db.listTimeEntries({ userId, clientId, adminView })
     res.json(entries)
   } catch (err) {
@@ -29,7 +29,7 @@ router.get('/', (req, res) => {
 // GET /api/time/summary — resumo geral (admin)
 router.get('/summary', (req, res) => {
   try {
-    if (req.user.role !== 'admin') return res.status(403).json({ error: 'Acesso restrito' })
+    if (!['admin', 'owner'].includes(req.user.role)) return res.status(403).json({ error: 'Acesso restrito' })
     res.json(db.getTimeSummary())
   } catch (err) {
     res.status(500).json({ error: err.message })
@@ -75,7 +75,7 @@ router.post('/', (req, res) => {
 // PUT /api/time/:id — editar apontamento (somente admin)
 router.put('/:id', (req, res) => {
   try {
-    if (req.user.role !== 'admin') return res.status(403).json({ error: 'Somente administradores podem editar apontamentos' })
+    if (!['admin', 'owner'].includes(req.user.role)) return res.status(403).json({ error: 'Somente administradores podem editar apontamentos' })
     const entry = db.getTimeEntry(Number(req.params.id))
     if (!entry) return res.status(404).json({ error: 'Apontamento não encontrado' })
     const { client_id, date, etapa, description, start_time, end_time } = req.body
@@ -93,7 +93,7 @@ router.put('/:id', (req, res) => {
 // DELETE /api/time/:id — excluir (próprio ou admin)
 router.delete('/:id', (req, res) => {
   try {
-    if (req.user.role !== 'admin') return res.status(403).json({ error: 'Somente administradores podem excluir apontamentos' })
+    if (!['admin', 'owner'].includes(req.user.role)) return res.status(403).json({ error: 'Somente administradores podem excluir apontamentos' })
     const entry = db.getTimeEntry(Number(req.params.id))
     if (!entry) return res.status(404).json({ error: 'Apontamento não encontrado' })
     db.deleteTimeEntry(Number(req.params.id))

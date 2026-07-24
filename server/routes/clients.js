@@ -3,6 +3,15 @@ const router = express.Router()
 const db = require('../database')
 const arqdrive = require('../arqdrive')
 
+// GET /api/clients/birthdays — aniversariantes dos próximos 7 dias
+router.get('/birthdays', (req, res) => {
+  try {
+    res.json(db.getBirthdaysThisWeek())
+  } catch (err) {
+    res.status(500).json({ error: err.message })
+  }
+})
+
 // GET /api/clients
 router.get('/', (req, res) => {
   try {

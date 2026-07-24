@@ -6,7 +6,8 @@ Sistema interno de gestão para escritório de arquitetura. Roda localmente em W
 
 ## Funcionalidades
 
-- **Clientes** — cadastro completo com dados pessoais, endereço residencial e da obra, tipo de projeto e observações
+- **Clientes** — cadastro completo com dados pessoais (incluindo data de nascimento), endereço residencial e da obra, tipo de projeto e observações
+- **Aniversários** — lista de clientes aniversariantes nos próximos 7 dias com atalho direto para WhatsApp
 - **Projetos / Trello** — leitura do quadro Trello em tempo real, vínculo de cards com clientes, histórico de movimentações com filtros
 - **Documentos** — geração de documentos Word a partir de templates `.docx`, controle de contrato assinado, upload de arquivos e fotos para WordPress
 - **Horas trabalhadas** — apontamento de horas por colaborador, projeto e etapa; relatório consolidado para o administrador
@@ -130,5 +131,6 @@ Por segurança, os seguintes itens **não estão no GitHub** e precisam ser cria
 
 | Perfil | Permissões |
 |--------|-----------|
-| **Administrador** | Acesso total — clientes, usuários, configurações, relatório de horas, edição/exclusão de apontamentos |
+| **Owner** | Acesso total — todas as configurações (Trello, WordPress, Armazenamento), usuários, relatório de horas, Google Authenticator |
+| **Administrador** | Clientes, usuários, relatório de horas de todos os colaboradores — sem acesso às configurações de API |
 | **Funcionário** | Clientes (leitura), projetos, apontamento das próprias horas, alteração da própria senha |

@@ -2,8 +2,8 @@ import { useState, useEffect } from 'react'
 import api from '../../api'
 import Modal from '../../components/Modal'
 
-const ROLE_LABEL = { admin: 'Administrador', employee: 'Funcionário' }
-const ROLE_BADGE = { admin: 'badge-blue', employee: 'badge-gray' }
+const ROLE_LABEL = { owner: 'Owner', admin: 'Administrador', employee: 'Funcionário' }
+const ROLE_BADGE = { owner: 'badge-purple', admin: 'badge-blue', employee: 'badge-gray' }
 
 export default function UsersPage({ addToast, currentUser }) {
   const [users, setUsers]       = useState([])
@@ -141,7 +141,9 @@ export default function UsersPage({ addToast, currentUser }) {
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="font-medium text-gray-900">{user.name}</span>
                     <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${
-                      user.role === 'admin' ? 'bg-amber-100 text-amber-700' : 'bg-gray-100 text-gray-600'
+                      user.role === 'owner'  ? 'bg-purple-100 text-purple-700' :
+                      user.role === 'admin'  ? 'bg-amber-100 text-amber-700'  :
+                                               'bg-gray-100 text-gray-600'
                     }`}>
                       {ROLE_LABEL[user.role]}
                     </span>
@@ -200,6 +202,7 @@ export default function UsersPage({ addToast, currentUser }) {
             <select className="input" value={form.role} onChange={e => setForm(f => ({ ...f, role: e.target.value }))}>
               <option value="employee">Funcionário</option>
               <option value="admin">Administrador</option>
+              <option value="owner">Owner</option>
             </select>
           </div>
           <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-3">
@@ -259,6 +262,7 @@ export default function UsersPage({ addToast, currentUser }) {
             <select className="input" value={form.role} onChange={e => setForm(f => ({ ...f, role: e.target.value }))}>
               <option value="employee">Funcionário</option>
               <option value="admin">Administrador</option>
+              <option value="owner">Owner</option>
             </select>
           </div>
 

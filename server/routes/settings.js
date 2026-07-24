@@ -17,8 +17,9 @@ router.get('/', (req, res) => {
   }
 })
 
-// PUT /api/settings
+// PUT /api/settings — somente owner
 router.put('/', (req, res) => {
+  if (req.user?.role !== 'owner') return res.status(403).json({ error: 'Acesso restrito ao Owner.' })
   try {
     const data = req.body
     for (const [key, value] of Object.entries(data)) {

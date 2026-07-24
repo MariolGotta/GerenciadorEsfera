@@ -2,7 +2,8 @@ import { useState, useEffect } from 'react'
 import api from '../../api'
 
 export default function SettingsPage({ addToast, currentUser }) {
-  const isAdmin = currentUser?.role === 'admin'
+  const isOwner = currentUser?.role === 'owner'
+  const isAdmin = isOwner || currentUser?.role === 'admin'
   const [settings, setSettings] = useState({
     trello_api_key: '',
     trello_token: '',
@@ -175,14 +176,14 @@ export default function SettingsPage({ addToast, currentUser }) {
       <div className="mb-6">
         <h1 className="text-2xl font-bold text-gray-900">Configurações</h1>
         <p className="text-sm text-gray-500 mt-1">
-          {isAdmin ? 'Integração com Trello e WordPress' : 'Segurança da sua conta'}
+          {isOwner ? 'Integração com Trello e WordPress' : 'Segurança da sua conta'}
         </p>
       </div>
 
       <div className="space-y-6">
 
-        {/* Trello — apenas admin */}
-        {isAdmin && <div className="card">
+        {/* Trello — apenas owner */}
+        {isOwner && <div className="card">
           <div className="card-header">
             <h2 className="font-semibold text-gray-700">🟦 Trello</h2>
             <button onClick={testTrello} className="btn-secondary btn-sm" disabled={testing === 'trello'}>
@@ -258,8 +259,8 @@ export default function SettingsPage({ addToast, currentUser }) {
           </div>
         </div>}
 
-        {/* WordPress — apenas admin */}
-        {isAdmin && <div className="card">
+        {/* WordPress — apenas owner */}
+        {isOwner && <div className="card">
           <div className="card-header">
             <h2 className="font-semibold text-gray-700">🌐 WordPress</h2>
             <div className="flex gap-2">
@@ -328,8 +329,8 @@ export default function SettingsPage({ addToast, currentUser }) {
           </div>
         </div>}
 
-        {/* Paths — apenas admin */}
-        {isAdmin && <div className="card">
+        {/* Paths — apenas owner */}
+        {isOwner && <div className="card">
           <div className="card-header">
             <h2 className="font-semibold text-gray-700">📁 Armazenamento</h2>
           </div>
@@ -388,8 +389,8 @@ export default function SettingsPage({ addToast, currentUser }) {
               </button>
             </div>
 
-            {/* Google Authenticator — apenas admin */}
-            {isAdmin && <div className="space-y-4">
+            {/* Google Authenticator — apenas owner */}
+            {isOwner && <div className="space-y-4">
               <h3 className="text-sm font-semibold text-gray-600 border-b pb-1">
                 Recuperação de senha — Google Authenticator
               </h3>
@@ -463,7 +464,7 @@ export default function SettingsPage({ addToast, currentUser }) {
           </div>
         </div>
 
-        {isAdmin && (
+        {isOwner && (
           <div className="flex justify-end">
             <button onClick={handleSave} className="btn-primary" disabled={saving}>
               {saving ? '⏳ Salvando...' : '💾 Salvar Configurações'}
