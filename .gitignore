@@ -1,0 +1,11 @@
+node_modules/
+client/node_modules/
+public/
+.env
+.db-path
+.docs-path
+esfera.db
+documentos/
+*.db
+*.db-shm
+*.db-wal

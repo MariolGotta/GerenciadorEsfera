@@ -1,0 +1,483 @@
+const Database = require('better-sqlite3')
+const path = require('path')
+const fs = require('fs')
+
+let db = null
+
+function getDbPath() {
+  // Priority: settings file > .env > default
+  const settingsFile = path.join(__dirname, '../.db-path')
+  if (fs.existsSync(settingsFile)) {
+    const p = fs.readFileSync(settingsFile, 'utf8').trim()
+    if (p) return p
+  }
+  return process.env.DB_PATH || path.join(__dirname, '../esfera.db')
+}
+
+function getDocsPath() {
+  const settingsFile = path.join(__dirname, '../.docs-path')
+  if (fs.existsSync(settingsFile)) {
+    const p = fs.readFileSync(settingsFile, 'utf8').trim()
+    if (p) return p
+  }
+  return process.env.DOCS_PATH || path.join(__dirname, '../documentos')
+}
+
+function initialize() {
+  const dbPath = getDbPath()
+  const dir = path.dirname(dbPath)
+  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true })
+
+  db = new Database(dbPath)
+  db.pragma('journal_mode = WAL')
+  db.pragma('foreign_keys = ON')
+  createTables()
+
+  // Ensure docs folder exists
+  const docsPath = getDocsPath()
+  if (!fs.existsSync(docsPath)) fs.mkdirSync(docsPath, { recursive: true })
+
+  console.log(`[DB] Banco de dados: ${dbPath}`)
+  console.log(`[DB] Documentos: ${docsPath}`)
+  return db
+}
+
+function createTables() {
+  // Migração: adiciona colunas novas se não existirem (banco já existente)
+  const clientCols = db.prepare("PRAGMA table_info(clients)").all().map(c => c.name)
+  if (!clientCols.includes('wp_page_id'))         db.exec("ALTER TABLE clients ADD COLUMN wp_page_id INTEGER")
+  if (!clientCols.includes('wp_page_password'))   db.exec("ALTER TABLE clients ADD COLUMN wp_page_password TEXT")
+  if (!clientCols.includes('wp_page_url'))        db.exec("ALTER TABLE clients ADD COLUMN wp_page_url TEXT")
+  if (!clientCols.includes('arqdrive_folder_id')) db.exec("ALTER TABLE clients ADD COLUMN arqdrive_folder_id INTEGER")
+  // Endereço da obra detalhado
+  if (!clientCols.includes('rua_obra'))        db.exec("ALTER TABLE clients ADD COLUMN rua_obra TEXT")
+  if (!clientCols.includes('num_obra'))        db.exec("ALTER TABLE clients ADD COLUMN num_obra TEXT")
+  if (!clientCols.includes('bairro_obra'))     db.exec("ALTER TABLE clients ADD COLUMN bairro_obra TEXT")
+  if (!clientCols.includes('cidade_obra'))     db.exec("ALTER TABLE clients ADD COLUMN cidade_obra TEXT")
+  if (!clientCols.includes('estado_obra'))     db.exec("ALTER TABLE clients ADD COLUMN estado_obra TEXT")
+  if (!clientCols.includes('cep_obra'))        db.exec("ALTER TABLE clients ADD COLUMN cep_obra TEXT")
+  if (!clientCols.includes('loteamento_obra')) db.exec("ALTER TABLE clients ADD COLUMN loteamento_obra TEXT")
+  // Endereço residencial detalhado
+  if (!clientCols.includes('rua'))            db.exec("ALTER TABLE clients ADD COLUMN rua TEXT")
+  if (!clientCols.includes('num'))            db.exec("ALTER TABLE clients ADD COLUMN num TEXT")
+  if (!clientCols.includes('bairro'))         db.exec("ALTER TABLE clients ADD COLUMN bairro TEXT")
+  if (!clientCols.includes('cidade'))         db.exec("ALTER TABLE clients ADD COLUMN cidade TEXT")
+  if (!clientCols.includes('estado'))         db.exec("ALTER TABLE clients ADD COLUMN estado TEXT")
+  if (!clientCols.includes('cep'))            db.exec("ALTER TABLE clients ADD COLUMN cep TEXT")
+  if (!clientCols.includes('loteamento'))     db.exec("ALTER TABLE clients ADD COLUMN loteamento TEXT")
+  // Dados do lote/propriedade
+  if (!clientCols.includes('lote'))           db.exec("ALTER TABLE clients ADD COLUMN lote TEXT")
+  if (!clientCols.includes('quadra'))         db.exec("ALTER TABLE clients ADD COLUMN quadra TEXT")
+  if (!clientCols.includes('quarteirao'))     db.exec("ALTER TABLE clients ADD COLUMN quarteirao TEXT")
+  if (!clientCols.includes('zona'))           db.exec("ALTER TABLE clients ADD COLUMN zona TEXT")
+
+  // Migração: projetos
+  const projectCols = db.prepare("PRAGMA table_info(projects)").all().map(c => c.name)
+  if (!projectCols.includes('placa_obra_done')) db.exec("ALTER TABLE projects ADD COLUMN placa_obra_done INTEGER DEFAULT 0")
+
+  // time_entries
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS time_entries (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER,
+      user_name TEXT NOT NULL,
+      client_id INTEGER REFERENCES clients(id) ON DELETE CASCADE,
+      date TEXT NOT NULL,
+      etapa TEXT,
+      description TEXT,
+      start_time TEXT,
+      end_time TEXT,
+      hours REAL DEFAULT 0,
+      created_at TEXT DEFAULT (datetime('now','localtime'))
+    )
+  `)
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS clients (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      rg TEXT,
+      cpf_cnpj TEXT,
+      email TEXT,
+      phone TEXT,
+      address TEXT,
+      work_address TEXT,
+      project_type TEXT,
+      notes TEXT,
+      contract_signed INTEGER DEFAULT 0,
+      contract_date TEXT,
+      contract_file_path TEXT,
+      wp_user_id INTEGER,
+      wp_username TEXT,
+      wp_password_hash TEXT,
+      wp_page_id INTEGER,
+      wp_page_password TEXT,
+      wp_page_url TEXT,
+      created_at TEXT DEFAULT (datetime('now','localtime'))
+    );
+
+    CREATE TABLE IF NOT EXISTS projects (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      client_id INTEGER REFERENCES clients(id) ON DELETE CASCADE,
+      trello_card_id TEXT UNIQUE,
+      trello_card_name TEXT,
+      current_list_id TEXT,
+      current_list_name TEXT,
+      client_approved INTEGER DEFAULT 0,
+      created_at TEXT DEFAULT (datetime('now','localtime'))
+    );
+
+    CREATE TABLE IF NOT EXISTS trello_events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      card_id TEXT,
+      card_name TEXT,
+      from_list TEXT,
+      to_list TEXT,
+      timestamp TEXT DEFAULT (datetime('now','localtime')),
+      notified INTEGER DEFAULT 0,
+      acted_on INTEGER DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS documents (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      client_id INTEGER REFERENCES clients(id) ON DELETE CASCADE,
+      project_id INTEGER REFERENCES projects(id) ON DELETE SET NULL,
+      type TEXT,
+      file_name TEXT,
+      file_path TEXT,
+      wp_url TEXT,
+      uploaded_at TEXT DEFAULT (datetime('now','localtime'))
+    );
+
+    CREATE TABLE IF NOT EXISTS settings (
+      key TEXT PRIMARY KEY,
+      value TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS app_users (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      username TEXT UNIQUE NOT NULL,
+      password_hash TEXT NOT NULL,
+      role TEXT DEFAULT 'employee',
+      active INTEGER DEFAULT 1,
+      created_at TEXT DEFAULT (datetime('now','localtime'))
+    );
+  `)
+
+  // Migração: se não há usuários mas existe app_password_hash, cria admin
+  const adminCount = db.prepare("SELECT COUNT(*) as c FROM app_users WHERE role = 'admin'").get().c
+  if (adminCount === 0) {
+    const oldHash = db.prepare("SELECT value FROM settings WHERE key = 'app_password_hash'").get()
+    if (oldHash && oldHash.value) {
+      db.prepare("INSERT INTO app_users (name, username, password_hash, role) VALUES (?, ?, ?, 'admin')")
+        .run('Administrador', 'admin', oldHash.value)
+      console.log('[DB] Usuário admin migrado do sistema anterior.')
+    }
+  }
+}
+
+// ─── App Users ───────────────────────────────────────────────────────────────
+
+function listAppUsers() {
+  return db.prepare("SELECT id, name, username, role, active, created_at FROM app_users ORDER BY created_at ASC").all()
+}
+
+function getAppUser(id) {
+  return db.prepare("SELECT * FROM app_users WHERE id = ?").get(id)
+}
+
+function getAppUserByUsername(username) {
+  return db.prepare("SELECT * FROM app_users WHERE username = ?").get(username)
+}
+
+function countAdminUsers() {
+  return db.prepare("SELECT COUNT(*) as c FROM app_users WHERE role = 'admin'").get().c
+}
+
+function countAllUsers() {
+  return db.prepare("SELECT COUNT(*) as c FROM app_users").get().c
+}
+
+function createAppUser(data) {
+  const result = db.prepare(`
+    INSERT INTO app_users (name, username, password_hash, role, active)
+    VALUES (@name, @username, @password_hash, @role, @active)
+  `).run({
+    name:          data.name,
+    username:      data.username,
+    password_hash: data.password_hash,
+    role:          data.role || 'employee',
+    active:        data.active !== undefined ? data.active : 1
+  })
+  return result.lastInsertRowid
+}
+
+function updateAppUser(id, data) {
+  const allowed = ['name', 'username', 'password_hash', 'role', 'active']
+  const fields  = Object.keys(data).filter(k => allowed.includes(k) && data[k] !== undefined)
+  if (!fields.length) return
+  const set = fields.map(k => `${k} = @${k}`).join(', ')
+  db.prepare(`UPDATE app_users SET ${set} WHERE id = @id`).run({ ...data, id })
+}
+
+function deleteAppUser(id) {
+  db.prepare("DELETE FROM app_users WHERE id = ?").run(id)
+}
+
+// ─── Clients ────────────────────────────────────────────────────────────────
+
+function listClients() {
+  return db.prepare('SELECT * FROM clients ORDER BY created_at DESC').all()
+}
+
+function getClient(id) {
+  return db.prepare('SELECT * FROM clients WHERE id = ?').get(id)
+}
+
+function createClient(data) {
+  const stmt = db.prepare(`
+    INSERT INTO clients (name, rg, cpf_cnpj, email, phone, address, work_address, project_type, notes)
+    VALUES (@name, @rg, @cpf_cnpj, @email, @phone, @address, @work_address, @project_type, @notes)
+  `)
+  const result = stmt.run({
+    name: data.name || '',
+    rg: data.rg || '',
+    cpf_cnpj: data.cpf_cnpj || '',
+    email: data.email || '',
+    phone: data.phone || '',
+    address: data.address || '',
+    work_address: data.work_address || '',
+    project_type: data.project_type || '',
+    notes: data.notes || ''
+  })
+  return result.lastInsertRowid
+}
+
+function updateClient(id, data) {
+  const allowed = ['name','rg','cpf_cnpj','email','phone','address','work_address',
+    'project_type','notes','contract_signed','contract_date','contract_file_path',
+    'wp_user_id','wp_username','wp_password_hash',
+    'wp_page_id','wp_page_password','wp_page_url',
+    'arqdrive_folder_id',
+    'rua_obra','num_obra','bairro_obra','cidade_obra','estado_obra','cep_obra','loteamento_obra',
+    'rua','num','bairro','cidade','estado','cep','loteamento',
+    'lote','quadra','quarteirao','zona']
+  const fields = Object.keys(data).filter(k => allowed.includes(k))
+  if (!fields.length) return
+  const set = fields.map(k => `${k} = @${k}`).join(', ')
+  db.prepare(`UPDATE clients SET ${set} WHERE id = @id`).run({ ...data, id })
+}
+
+function deleteClient(id) {
+  db.prepare('DELETE FROM clients WHERE id = ?').run(id)
+}
+
+// ─── Projects ───────────────────────────────────────────────────────────────
+
+function listProjects(clientId) {
+  return db.prepare('SELECT * FROM projects WHERE client_id = ?').all(clientId)
+}
+
+function upsertProject(data) {
+  db.prepare(`
+    INSERT INTO projects (client_id, trello_card_id, trello_card_name, current_list_id, current_list_name)
+    VALUES (@client_id, @trello_card_id, @trello_card_name, @current_list_id, @current_list_name)
+    ON CONFLICT(trello_card_id) DO UPDATE SET
+      current_list_id = @current_list_id,
+      current_list_name = @current_list_name
+  `).run(data)
+}
+
+function updateProjectList(cardId, listId, listName) {
+  db.prepare(`
+    UPDATE projects SET current_list_id = ?, current_list_name = ? WHERE trello_card_id = ?
+  `).run(listId, listName, cardId)
+}
+
+function isPlacaObraDone(cardId) {
+  const row = db.prepare('SELECT placa_obra_done FROM projects WHERE trello_card_id = ?').get(cardId)
+  return row ? !!row.placa_obra_done : false
+}
+
+function markPlacaObraDone(cardId) {
+  db.prepare('UPDATE projects SET placa_obra_done = 1 WHERE trello_card_id = ?').run(cardId)
+}
+
+function unlinkCard(cardId) {
+  db.prepare('DELETE FROM projects WHERE trello_card_id = ?').run(cardId)
+}
+
+// ─── Trello Events ──────────────────────────────────────────────────────────
+
+function insertTrelloEvent(data) {
+  const result = db.prepare(`
+    INSERT INTO trello_events (card_id, card_name, from_list, to_list)
+    VALUES (@card_id, @card_name, @from_list, @to_list)
+  `).run(data)
+  return result.lastInsertRowid
+}
+
+function listTrelloEvents(limit = 100) {
+  return db.prepare(
+    'SELECT * FROM trello_events ORDER BY timestamp DESC LIMIT ?'
+  ).all(limit)
+}
+
+function markEventActed(id) {
+  db.prepare('UPDATE trello_events SET acted_on = 1 WHERE id = ?').run(id)
+}
+
+// ─── Documents ──────────────────────────────────────────────────────────────
+
+function insertDocument(data) {
+  const result = db.prepare(`
+    INSERT INTO documents (client_id, project_id, type, file_name, file_path, wp_url)
+    VALUES (@client_id, @project_id, @type, @file_name, @file_path, @wp_url)
+  `).run({
+    client_id: data.client_id,
+    project_id: data.project_id || null,
+    type: data.type || 'upload',
+    file_name: data.file_name || '',
+    file_path: data.file_path || '',
+    wp_url: data.wp_url || null
+  })
+  return result.lastInsertRowid
+}
+
+function listDocuments(clientId) {
+  return db.prepare(
+    'SELECT * FROM documents WHERE client_id = ? ORDER BY uploaded_at DESC'
+  ).all(clientId)
+}
+
+function deleteDocument(id) {
+  db.prepare('DELETE FROM documents WHERE id = ?').run(id)
+}
+
+// ─── Time Entries ────────────────────────────────────────────────────────────
+
+function listTimeEntries({ userId, clientId, adminView } = {}) {
+  const where = []
+  const params = []
+  if (!adminView && userId != null) { where.push('te.user_id = ?'); params.push(userId) }
+  if (clientId != null) { where.push('te.client_id = ?'); params.push(clientId) }
+  const whereClause = where.length ? `WHERE ${where.join(' AND ')}` : ''
+  const q = `
+    SELECT te.*, c.name AS client_name
+    FROM time_entries te
+    LEFT JOIN clients c ON te.client_id = c.id
+    ${whereClause}
+    ORDER BY te.date DESC, te.start_time DESC
+  `
+  const stmt = db.prepare(q)
+  return params.length ? stmt.all(...params) : stmt.all()
+}
+
+function getTimeEntry(id) {
+  return db.prepare('SELECT * FROM time_entries WHERE id = ?').get(id)
+}
+
+function createTimeEntry(data) {
+  const result = db.prepare(`
+    INSERT INTO time_entries (user_id, user_name, client_id, date, etapa, description, start_time, end_time, hours)
+    VALUES (@user_id, @user_name, @client_id, @date, @etapa, @description, @start_time, @end_time, @hours)
+  `).run({
+    user_id:     data.user_id     || null,
+    user_name:   data.user_name   || '',
+    client_id:   data.client_id   || null,
+    date:        data.date        || '',
+    etapa:       data.etapa       || '',
+    description: data.description || '',
+    start_time:  data.start_time  || '',
+    end_time:    data.end_time    || '',
+    hours:       data.hours       || 0
+  })
+  return result.lastInsertRowid
+}
+
+function updateTimeEntry(id, data) {
+  const allowed = ['date', 'client_id', 'etapa', 'description', 'start_time', 'end_time', 'hours']
+  const fields = Object.keys(data).filter(k => allowed.includes(k) && data[k] !== undefined)
+  if (!fields.length) return
+  const set = fields.map(k => `${k} = @${k}`).join(', ')
+  db.prepare(`UPDATE time_entries SET ${set} WHERE id = @id`).run({ ...data, id })
+}
+
+function deleteTimeEntry(id) {
+  db.prepare('DELETE FROM time_entries WHERE id = ?').run(id)
+}
+
+function getTimeSummary() {
+  const byCollaborator = db.prepare(`
+    SELECT user_name, SUM(hours) AS total_hours
+    FROM time_entries
+    GROUP BY user_id, user_name
+    ORDER BY total_hours DESC
+  `).all()
+  const byProject = db.prepare(`
+    SELECT COALESCE(c.name, 'Sem projeto') AS project_name, SUM(te.hours) AS total_hours
+    FROM time_entries te
+    LEFT JOIN clients c ON te.client_id = c.id
+    GROUP BY te.client_id
+    ORDER BY total_hours DESC
+  `).all()
+  const row = db.prepare('SELECT SUM(hours) AS total FROM time_entries').get()
+  return { byCollaborator, byProject, total: row?.total || 0 }
+}
+
+function getClientHoursSummary(clientId) {
+  const byEtapa = db.prepare(`
+    SELECT COALESCE(etapa, 'Sem etapa') AS etapa, SUM(hours) AS total_hours
+    FROM time_entries WHERE client_id = ?
+    GROUP BY etapa ORDER BY total_hours DESC
+  `).all(clientId)
+  const byUser = db.prepare(`
+    SELECT user_name, SUM(hours) AS total_hours
+    FROM time_entries WHERE client_id = ?
+    GROUP BY user_id, user_name ORDER BY total_hours DESC
+  `).all(clientId)
+  const row = db.prepare('SELECT SUM(hours) AS total FROM time_entries WHERE client_id = ?').get(clientId)
+  return { byEtapa, byUser, total: row?.total || 0 }
+}
+
+// ─── Settings ───────────────────────────────────────────────────────────────
+
+function getSetting(key) {
+  const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(key)
+  return row ? row.value : null
+}
+
+function setSetting(key, value) {
+  db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').run(key, String(value ?? ''))
+}
+
+function getAllSettings() {
+  const rows = db.prepare('SELECT key, value FROM settings').all()
+  return Object.fromEntries(rows.map(r => [r.key, r.value]))
+}
+
+module.exports = {
+  initialize,
+  getDbPath,
+  getDocsPath,
+  getDb: () => db,
+  // clients
+  listClients, getClient, createClient, updateClient, deleteClient,
+  // projects
+  listProjects, upsertProject, updateProjectList, unlinkCard,
+  // trello
+  insertTrelloEvent, listTrelloEvents, markEventActed,
+  isPlacaObraDone, markPlacaObraDone,
+  // documents
+  insertDocument, listDocuments, deleteDocument,
+  // settings
+  getSetting, setSetting, getAllSettings,
+  // app users
+  listAppUsers, getAppUser, getAppUserByUsername,
+  countAdminUsers, countAllUsers,
+  createAppUser, updateAppUser, deleteAppUser,
+  // time entries
+  listTimeEntries, getTimeEntry, createTimeEntry, updateTimeEntry, deleteTimeEntry,
+  getTimeSummary, getClientHoursSummary
+}
