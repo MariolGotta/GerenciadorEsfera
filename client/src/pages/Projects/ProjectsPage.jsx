@@ -180,16 +180,17 @@ export default function ProjectsPage({ addToast, liveEvents, onViewEvents }) {
               <p className="font-medium text-gray-500">Configure o Trello nas Configurações para ver os cartões aqui.</p>
             </div>
           ) : (
-            <div className="flex gap-4 overflow-x-auto pb-4">
+            <div className="overflow-auto" style={{ maxHeight: 'calc(100vh - 220px)' }}>
+              <div className="flex gap-4 pb-4" style={{ minWidth: 'max-content' }}>
               {boards.lists.map(list => {
                 const col = grouped[list.id]
                 const cards = col?.cards || []
                 return (
-                  <div key={list.id} className="shrink-0 w-64">
-                    <div className={`text-xs font-semibold px-3 py-1.5 rounded-t-lg ${getListColor(list.name)}`}>
+                  <div key={list.id} className="shrink-0 w-64 flex flex-col" style={{ maxHeight: 'calc(100vh - 240px)' }}>
+                    <div className={`text-xs font-semibold px-3 py-1.5 rounded-t-lg shrink-0 ${getListColor(list.name)}`}>
                       {list.name} <span className="opacity-60 ml-1">({cards.length})</span>
                     </div>
-                    <div className="bg-gray-100 rounded-b-lg p-2 min-h-16 space-y-2">
+                    <div className="bg-gray-100 rounded-b-lg p-2 space-y-2 overflow-y-auto flex-1">
                       {cards.map(card => (
                         <div key={card.id} className="bg-white rounded-lg p-3 shadow-sm text-sm">
                           {card.client_id ? (
@@ -224,6 +225,7 @@ export default function ProjectsPage({ addToast, liveEvents, onViewEvents }) {
                   </div>
                 )
               })}
+              </div>
             </div>
           )}
         </>

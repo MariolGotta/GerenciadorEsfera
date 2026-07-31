@@ -12,7 +12,23 @@ const ETAPAS = [
   'Visita Técnica',
   'Reunião',
   'Administrativo',
+  'Projeto de Condomínio',
+  'Projeto de Prefeitura',
+  'Projeto de Obra',
+  'Placa de Obra',
+  'Correção Projeto de Condomínio',
+  'Correção Projeto de Prefeitura',
+  'Levantamento de Projeto',
+  'Memorial Descritivo de Design de Interiores',
+  'Projeto de Design de Interiores',
   'Outros'
+]
+
+const DEPARTAMENTOS = [
+  'Departamento de Arquitetura',
+  'Departamento de Design de Interiores',
+  'Departamento de Ambientação',
+  'Departamento de Projetos e Obras'
 ]
 
 function calcHours(start, end) {
@@ -28,7 +44,7 @@ const fmtDate  = d => d ? d.split('-').reverse().join('/') : '—'
 const fmtH     = h => (h != null && h !== undefined) ? Number(h).toFixed(2) : '—'
 
 const emptyForm = () => ({
-  date: todayStr(), client_id: '', etapa: '', description: '', start_time: '', end_time: ''
+  date: todayStr(), client_id: '', etapa: '', department: '', description: '', start_time: '', end_time: ''
 })
 
 export default function HoursPage({ addToast, currentUser }) {
@@ -97,6 +113,7 @@ export default function HoursPage({ addToast, currentUser }) {
       date:        entry.date        || todayStr(),
       client_id:   entry.client_id   || '',
       etapa:       entry.etapa       || '',
+      department:  entry.department  || '',
       description: entry.description || '',
       start_time:  entry.start_time  || '',
       end_time:    entry.end_time    || ''
@@ -157,7 +174,7 @@ export default function HoursPage({ addToast, currentUser }) {
               )}
             </div>
             <form onSubmit={handleSubmit} className="card-body">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                 <div>
                   <label className="label">Data *</label>
                   <input type="date" className="input" value={form.date}
@@ -181,7 +198,15 @@ export default function HoursPage({ addToast, currentUser }) {
                     {ETAPAS.map(et => <option key={et} value={et}>{et}</option>)}
                   </select>
                 </div>
-                <div className="md:col-span-3">
+                <div>
+                  <label className="label">Departamento</label>
+                  <select className="input" value={form.department}
+                    onChange={e => set('department', e.target.value)}>
+                    <option value="">Selecione...</option>
+                    {DEPARTAMENTOS.map(d => <option key={d} value={d}>{d}</option>)}
+                  </select>
+                </div>
+                <div className="md:col-span-4">
                   <label className="label">Descrição da Atividade</label>
                   <input className="input" value={form.description}
                     onChange={e => set('description', e.target.value)}
@@ -234,6 +259,7 @@ export default function HoursPage({ addToast, currentUser }) {
                       {isAdmin && <th className="px-4 py-3 text-left">Colaborador</th>}
                       <th className="px-4 py-3 text-left">Projeto</th>
                       <th className="px-4 py-3 text-left">Etapa</th>
+                      <th className="px-4 py-3 text-left">Departamento</th>
                       <th className="px-4 py-3 text-left">Descrição</th>
                       <th className="px-4 py-3 text-center">Início</th>
                       <th className="px-4 py-3 text-center">Fim</th>
@@ -248,6 +274,7 @@ export default function HoursPage({ addToast, currentUser }) {
                         {isAdmin && <td className="px-4 py-3 whitespace-nowrap font-medium">{e.user_name}</td>}
                         <td className="px-4 py-3 max-w-[160px] truncate">{e.client_name || <span className="text-gray-400">—</span>}</td>
                         <td className="px-4 py-3 whitespace-nowrap">{e.etapa || <span className="text-gray-400">—</span>}</td>
+                        <td className="px-4 py-3 max-w-[160px] truncate">{e.department || <span className="text-gray-400">—</span>}</td>
                         <td className="px-4 py-3 max-w-[200px] truncate text-gray-600">{e.description || <span className="text-gray-400">—</span>}</td>
                         <td className="px-4 py-3 text-center font-mono">{e.start_time || '—'}</td>
                         <td className="px-4 py-3 text-center font-mono">{e.end_time   || '—'}</td>
@@ -267,7 +294,7 @@ export default function HoursPage({ addToast, currentUser }) {
                   </tbody>
                   <tfoot>
                     <tr className="bg-gray-50 border-t-2 border-gray-200 font-semibold text-sm">
-                      <td colSpan={isAdmin ? 7 : 6} className="px-4 py-3 text-right">Total</td>
+                      <td colSpan={isAdmin ? 8 : 7} className="px-4 py-3 text-right">Total</td>
                       <td className="px-4 py-3 text-right font-mono text-esfera-700">{fmtH(totalOwn)}</td>
                       {isAdmin && <td></td>}
                     </tr>
@@ -287,7 +314,7 @@ export default function HoursPage({ addToast, currentUser }) {
           ) : (
             <>
               {/* Sumários lado a lado */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
 
                 {/* Por colaborador */}
                 <div className="card overflow-hidden">
@@ -368,6 +395,46 @@ export default function HoursPage({ addToast, currentUser }) {
                     </tfoot>
                   </table>
                 </div>
+
+                {/* Por departamento */}
+                <div className="card overflow-hidden">
+                  <div className="px-4 py-3 font-semibold text-white text-sm"
+                    style={{ background: '#1f3864' }}>
+                    Resumo de Horas por Departamento
+                  </div>
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="text-xs text-white uppercase"
+                        style={{ background: '#2e4a7a' }}>
+                        <th className="px-4 py-2 text-left">Departamento</th>
+                        <th className="px-4 py-2 text-right">Total de Horas</th>
+                        <th className="px-4 py-2 text-right">% do Total</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100">
+                      {(summary.byDepartment || []).map((row, i) => {
+                        const pct = summary.total > 0 ? (row.total_hours / summary.total * 100) : 0
+                        return (
+                          <tr key={i} className="hover:bg-gray-50">
+                            <td className="px-4 py-2">{row.department}</td>
+                            <td className="px-4 py-2 text-right font-mono">{fmtH(row.total_hours)}</td>
+                            <td className="px-4 py-2 text-right font-mono">{pct.toFixed(1)}%</td>
+                          </tr>
+                        )
+                      })}
+                      {(!summary.byDepartment || summary.byDepartment.length === 0) && (
+                        <tr><td colSpan={3} className="px-4 py-4 text-center text-gray-400">Nenhum dado</td></tr>
+                      )}
+                    </tbody>
+                    <tfoot>
+                      <tr className="bg-gray-100 font-bold text-sm border-t-2 border-gray-300">
+                        <td className="px-4 py-3">TOTAL GERAL</td>
+                        <td className="px-4 py-3 text-right font-mono">{fmtH(summary.total)}</td>
+                        <td className="px-4 py-3 text-right">100,0%</td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
               </div>
 
               {/* Tabela completa */}
@@ -388,6 +455,7 @@ export default function HoursPage({ addToast, currentUser }) {
                         <th className="px-4 py-2 text-left">Colaborador</th>
                         <th className="px-4 py-2 text-left">Projeto</th>
                         <th className="px-4 py-2 text-left">Etapa</th>
+                        <th className="px-4 py-2 text-left">Departamento</th>
                         <th className="px-4 py-2 text-left">Descrição</th>
                         <th className="px-4 py-2 text-center">Início</th>
                         <th className="px-4 py-2 text-center">Fim</th>
@@ -401,6 +469,7 @@ export default function HoursPage({ addToast, currentUser }) {
                           <td className="px-4 py-2 font-medium whitespace-nowrap">{e.user_name}</td>
                           <td className="px-4 py-2 max-w-[140px] truncate">{e.client_name || '—'}</td>
                           <td className="px-4 py-2 whitespace-nowrap">{e.etapa || '—'}</td>
+                          <td className="px-4 py-2 max-w-[140px] truncate">{e.department || '—'}</td>
                           <td className="px-4 py-2 max-w-[180px] truncate text-gray-600">{e.description || '—'}</td>
                           <td className="px-4 py-2 text-center font-mono">{e.start_time || '—'}</td>
                           <td className="px-4 py-2 text-center font-mono">{e.end_time   || '—'}</td>
@@ -408,12 +477,12 @@ export default function HoursPage({ addToast, currentUser }) {
                         </tr>
                       ))}
                       {entries.length === 0 && (
-                        <tr><td colSpan={8} className="px-4 py-8 text-center text-gray-400">Nenhum apontamento registrado.</td></tr>
+                        <tr><td colSpan={9} className="px-4 py-8 text-center text-gray-400">Nenhum apontamento registrado.</td></tr>
                       )}
                     </tbody>
                     <tfoot>
                       <tr className="bg-gray-100 font-bold text-sm border-t-2 border-gray-300">
-                        <td colSpan={7} className="px-4 py-3 text-right">TOTAL GERAL</td>
+                        <td colSpan={8} className="px-4 py-3 text-right">TOTAL GERAL</td>
                         <td className="px-4 py-3 text-right font-mono">{fmtH(summary.total)}</td>
                       </tr>
                     </tfoot>

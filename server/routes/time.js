@@ -50,7 +50,7 @@ router.post('/', (req, res) => {
   try {
     const { userId, username } = req.user
     const user = db.getAppUser(userId)
-    const { client_id, date, etapa, description, start_time, end_time } = req.body
+    const { client_id, date, etapa, department, description, start_time, end_time } = req.body
     if (!date || !start_time || !end_time) {
       return res.status(400).json({ error: 'Data, hora início e fim são obrigatórios' })
     }
@@ -60,7 +60,8 @@ router.post('/', (req, res) => {
       user_name:   user?.name || username,
       client_id:   client_id || null,
       date,
-      etapa:       etapa || '',
+      etapa:       etapa      || '',
+      department:  department || '',
       description: description || '',
       start_time,
       end_time,
@@ -78,11 +79,11 @@ router.put('/:id', (req, res) => {
     if (!['admin', 'owner'].includes(req.user.role)) return res.status(403).json({ error: 'Somente administradores podem editar apontamentos' })
     const entry = db.getTimeEntry(Number(req.params.id))
     if (!entry) return res.status(404).json({ error: 'Apontamento não encontrado' })
-    const { client_id, date, etapa, description, start_time, end_time } = req.body
+    const { client_id, date, etapa, department, description, start_time, end_time } = req.body
     const hours = calcHours(start_time, end_time)
     db.updateTimeEntry(Number(req.params.id), {
       client_id: client_id || null,
-      date, etapa, description, start_time, end_time, hours
+      date, etapa, department, description, start_time, end_time, hours
     })
     res.json({ success: true, hours })
   } catch (err) {

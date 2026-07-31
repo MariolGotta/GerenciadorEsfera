@@ -93,6 +93,8 @@ function createTables() {
       created_at TEXT DEFAULT (datetime('now','localtime'))
     )
   `)
+  const timeEntryCols = db.prepare("PRAGMA table_info(time_entries)").all().map(c => c.name)
+  if (!timeEntryCols.includes('department')) db.exec("ALTER TABLE time_entries ADD COLUMN department TEXT")
 
   db.exec(`
     CREATE TABLE IF NOT EXISTS clients (
@@ -382,14 +384,15 @@ function getTimeEntry(id) {
 
 function createTimeEntry(data) {
   const result = db.prepare(`
-    INSERT INTO time_entries (user_id, user_name, client_id, date, etapa, description, start_time, end_time, hours)
-    VALUES (@user_id, @user_name, @client_id, @date, @etapa, @description, @start_time, @end_time, @hours)
+    INSERT INTO time_entries (user_id, user_name, client_id, date, etapa, department, description, start_time, end_time, hours)
+    VALUES (@user_id, @user_name, @client_id, @date, @etapa, @department, @description, @start_time, @end_time, @hours)
   `).run({
     user_id:     data.user_id     || null,
     user_name:   data.user_name   || '',
     client_id:   data.client_id   || null,
     date:        data.date        || '',
     etapa:       data.etapa       || '',
+    department:  data.department  || '',
     description: data.description || '',
     start_time:  data.start_time  || '',
     end_time:    data.end_time    || '',
@@ -399,7 +402,7 @@ function createTimeEntry(data) {
 }
 
 function updateTimeEntry(id, data) {
-  const allowed = ['date', 'client_id', 'etapa', 'description', 'start_time', 'end_time', 'hours']
+  const allowed = ['date', 'client_id', 'etapa', 'department', 'description', 'start_time', 'end_time', 'hours']
   const fields = Object.keys(data).filter(k => allowed.includes(k) && data[k] !== undefined)
   if (!fields.length) return
   const set = fields.map(k => `${k} = @${k}`).join(', ')
@@ -424,8 +427,14 @@ function getTimeSummary() {
     GROUP BY te.client_id
     ORDER BY total_hours DESC
   `).all()
+  const byDepartment = db.prepare(`
+    SELECT COALESCE(NULLIF(department, ''), 'Não informado') AS department, SUM(hours) AS total_hours
+    FROM time_entries
+    GROUP BY department
+    ORDER BY total_hours DESC
+  `).all()
   const row = db.prepare('SELECT SUM(hours) AS total FROM time_entries').get()
-  return { byCollaborator, byProject, total: row?.total || 0 }
+  return { byCollaborator, byProject, byDepartment, total: row?.total || 0 }
 }
 
 function getClientHoursSummary(clientId) {
