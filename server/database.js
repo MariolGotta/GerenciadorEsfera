@@ -72,6 +72,8 @@ function createTables() {
   if (!clientCols.includes('zona'))           db.exec("ALTER TABLE clients ADD COLUMN zona TEXT")
   // Data de nascimento
   if (!clientCols.includes('birth_date'))     db.exec("ALTER TABLE clients ADD COLUMN birth_date TEXT")
+  // Normaliza nomes existentes para maiúscula
+  db.exec("UPDATE clients SET name = UPPER(name) WHERE name != UPPER(name)")
 
   // Migração: projetos
   const projectCols = db.prepare("PRAGMA table_info(projects)").all().map(c => c.name)
@@ -232,7 +234,7 @@ function deleteAppUser(id) {
 // ─── Clients ────────────────────────────────────────────────────────────────
 
 function listClients() {
-  return db.prepare('SELECT * FROM clients ORDER BY created_at DESC').all()
+  return db.prepare('SELECT * FROM clients ORDER BY name COLLATE NOCASE ASC').all()
 }
 
 function getClient(id) {
@@ -245,7 +247,7 @@ function createClient(data) {
     VALUES (@name, @rg, @cpf_cnpj, @email, @phone, @address, @work_address, @project_type, @notes)
   `)
   const result = stmt.run({
-    name: data.name || '',
+    name: (data.name || '').toUpperCase(),
     rg: data.rg || '',
     cpf_cnpj: data.cpf_cnpj || '',
     email: data.email || '',
@@ -259,6 +261,7 @@ function createClient(data) {
 }
 
 function updateClient(id, data) {
+  if (data.name) data = { ...data, name: data.name.toUpperCase() }
   const allowed = ['name','rg','cpf_cnpj','email','phone','address','work_address',
     'project_type','notes','contract_signed','contract_date','contract_file_path',
     'wp_user_id','wp_username','wp_password_hash',

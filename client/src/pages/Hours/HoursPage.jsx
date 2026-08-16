@@ -56,6 +56,9 @@ export default function HoursPage({ addToast, currentUser }) {
   const [editId,     setEditId]     = useState(null)
   const [loading,    setLoading]    = useState(false)
   const [saving,     setSaving]     = useState(false)
+  const [qEdit,      setQEdit]      = useState(null)
+  const [qForm,      setQForm]      = useState({ etapa: '', department: '' })
+  const [qSaving,    setQSaving]    = useState(false)
 
   const isAdmin = currentUser?.role === 'admin' || currentUser?.role === 'owner'
   const preview = calcHours(form.start_time, form.end_time)
@@ -133,6 +136,31 @@ export default function HoursPage({ addToast, currentUser }) {
   }
 
   const cancelEdit = () => { setEditId(null); setForm(emptyForm()) }
+
+  const openQuickEdit = (entry) => {
+    setQEdit(entry)
+    setQForm({ etapa: entry.etapa || '', department: entry.department || '' })
+  }
+
+  const saveQuickEdit = async () => {
+    setQSaving(true)
+    try {
+      await api.put(`/time/${qEdit.id}`, {
+        date:        qEdit.date,
+        client_id:   qEdit.client_id,
+        etapa:       qForm.etapa,
+        department:  qForm.department,
+        description: qEdit.description,
+        start_time:  qEdit.start_time,
+        end_time:    qEdit.end_time,
+      })
+      addToast('Etapa/Departamento corrigidos!', 'success')
+      setQEdit(null)
+      await loadEntries()
+      if (summary) { setSummary(null); if (tab === 'relatorio') loadReport() }
+    } catch (err) { addToast(err.message, 'error') }
+    finally { setQSaving(false) }
+  }
 
   const totalOwn = entries.reduce((s, e) => s + (e.hours || 0), 0)
 
@@ -282,7 +310,14 @@ export default function HoursPage({ addToast, currentUser }) {
                         <td className="px-4 py-3">
                           {isAdmin && (
                             <div className="flex gap-1 justify-end">
+                              <button
+                                onClick={() => openQuickEdit(e)}
+                                title="Corrigir etapa e departamento"
+                                className="btn-secondary btn-sm px-2 text-xs">
+                                📋 Corrigir
+                              </button>
                               <button onClick={() => handleEdit(e)}
+                                title="Editar apontamento completo"
                                 className="btn-secondary btn-sm px-2">✏️</button>
                               <button onClick={() => handleDelete(e.id)}
                                 className="btn-danger btn-sm px-2">🗑️</button>
@@ -491,6 +526,42 @@ export default function HoursPage({ addToast, currentUser }) {
               </div>
             </>
           )}
+        </div>
+      )}
+      {/* Modal: corrigir etapa / departamento */}
+      {qEdit && (
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-xl shadow-xl w-full max-w-sm p-6">
+            <h2 className="text-lg font-bold text-gray-900 mb-1">Corrigir Etapa / Departamento</h2>
+            <p className="text-sm text-gray-500 mb-4">
+              <strong>{qEdit.user_name}</strong> — {fmtDate(qEdit.date)}
+              {qEdit.client_name ? ` — ${qEdit.client_name}` : ''}
+            </p>
+            <div className="space-y-4">
+              <div>
+                <label className="label">Etapa / Atividade</label>
+                <select className="input" value={qForm.etapa} autoFocus
+                  onChange={e => setQForm(f => ({ ...f, etapa: e.target.value }))}>
+                  <option value="">Selecione...</option>
+                  {ETAPAS.map(et => <option key={et} value={et}>{et}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="label">Departamento</label>
+                <select className="input" value={qForm.department}
+                  onChange={e => setQForm(f => ({ ...f, department: e.target.value }))}>
+                  <option value="">Selecione...</option>
+                  {DEPARTAMENTOS.map(d => <option key={d} value={d}>{d}</option>)}
+                </select>
+              </div>
+            </div>
+            <div className="flex gap-3 justify-end mt-6">
+              <button onClick={() => setQEdit(null)} className="btn-secondary">Cancelar</button>
+              <button onClick={saveQuickEdit} className="btn-primary" disabled={qSaving}>
+                {qSaving ? '⏳ Salvando...' : 'Salvar correção'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>
