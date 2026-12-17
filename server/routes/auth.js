@@ -9,6 +9,68 @@ const authMiddleware = require('../middleware/auth')
 
 const router = express.Router()
 
+// ── Limite de tentativas (em memória) ─────────────────────────────────────────
+// Por usuário: 5 falhas em 15 min bloqueiam por 15 min.
+// Por IP: 20 falhas em 15 min bloqueiam o IP por 15 min (maior que o do
+// usuário para um usuário errando não travar os colegas do mesmo IP).
+// O bloqueio tem prazo fixo: tentativas durante o bloqueio não o prolongam.
+// Login e recuperação (/recover) têm contadores separados.
+const JANELA_MS       = 15 * 60 * 1000
+const BLOQUEIO_MS     = 15 * 60 * 1000
+const MAX_FALHAS_USER = 5
+const MAX_FALHAS_IP   = 20
+const tentativas = new Map() // chave -> { falhas: [timestamps], bloqueadoAte }
+let relogio = () => Date.now()
+
+function bloqueioRestante(chave) {
+  const t = tentativas.get(chave)
+  if (!t || !t.bloqueadoAte) return 0
+  const resta = t.bloqueadoAte - relogio()
+  if (resta > 0) return resta
+  tentativas.delete(chave) // bloqueio vencido
+  return 0
+}
+
+function registrarFalha(chave, max) {
+  const agora = relogio()
+  // Limpeza ocasional de entradas velhas para o mapa não crescer sem limite
+  if (tentativas.size > 10000) {
+    for (const [k, t] of tentativas) {
+      if ((t.bloqueadoAte || 0) <= agora && !t.falhas.some(f => agora - f < JANELA_MS)) tentativas.delete(k)
+    }
+  }
+  const t = tentativas.get(chave) || { falhas: [], bloqueadoAte: 0 }
+  t.falhas = t.falhas.filter(f => agora - f < JANELA_MS)
+  t.falhas.push(agora)
+  if (t.falhas.length >= max) {
+    t.bloqueadoAte = agora + BLOQUEIO_MS
+    t.falhas = []
+  }
+  tentativas.set(chave, t)
+}
+
+function chaves(tipo, req, username) {
+  return {
+    user: `${tipo}:u:${String(username || '').toLowerCase()}`,
+    ip:   `${tipo}:ip:${req.ip}`
+  }
+}
+
+// Devolve true (e responde 429) se o usuário ou o IP estiver bloqueado
+function estaBloqueado(res, k) {
+  const resta = Math.max(bloqueioRestante(k.user), bloqueioRestante(k.ip))
+  if (!resta) return false
+  const minutos = Math.ceil(resta / 60000)
+  res.set('Retry-After', String(Math.ceil(resta / 1000)))
+  res.status(429).json({ error: `Muitas tentativas sem sucesso. Tente novamente em ${minutos} minuto(s).` })
+  return true
+}
+
+function falhou(k) {
+  registrarFalha(k.user, MAX_FALHAS_USER)
+  registrarFalha(k.ip, MAX_FALHAS_IP)
+}
+
 function getOrCreateSecret() {
   let secret = db.getSetting('jwt_secret')
   if (!secret) {
@@ -50,10 +112,14 @@ router.post('/login', (req, res) => {
   const { username, password, remember } = req.body
   if (!username || !password) return res.status(400).json({ error: 'Informe usuário e senha.' })
 
-  const user = db.getAppUserByUsername(username)
-  if (!user || !user.active) return res.status(401).json({ error: 'Usuário não encontrado ou inativo.' })
-  if (!bcrypt.compareSync(password, user.password_hash)) return res.status(401).json({ error: 'Senha incorreta.' })
+  const k = chaves('login', req, username)
+  if (estaBloqueado(res, k)) return
 
+  const user = db.getAppUserByUsername(username)
+  if (!user || !user.active) { falhou(k); return res.status(401).json({ error: 'Usuário não encontrado ou inativo.' }) }
+  if (!bcrypt.compareSync(password, user.password_hash)) { falhou(k); return res.status(401).json({ error: 'Senha incorreta.' }) }
+
+  tentativas.delete(k.user) // sucesso zera o contador do usuário
   const token = makeToken(user, remember)
   res.json({ token, user: { id: user.id, name: user.name, username: user.username, role: user.role } })
 })
@@ -127,19 +193,27 @@ router.post('/recover', (req, res) => {
   const totpSecret = db.getSetting('totp_secret')
   if (!totpSecret) return res.status(400).json({ error: 'Recuperação via Google Authenticator não configurada.' })
 
+  const k = chaves('recover', req, username)
+  if (estaBloqueado(res, k)) return
+
   const valid = speakeasy.totp.verify({ secret: totpSecret, encoding: 'base32', token: String(totpCode).replace(/\s/g, ''), window: 1 })
-  if (!valid) return res.status(401).json({ error: 'Código do Google Authenticator inválido.' })
+  if (!valid) { falhou(k); return res.status(401).json({ error: 'Código do Google Authenticator inválido.' }) }
 
   const user = username ? db.getAppUserByUsername(username) : null
   if (!user || user.role !== 'admin') return res.status(400).json({ error: 'Recuperação só disponível para administradores.' })
   if (!newPassword || newPassword.length < 4) return res.status(400).json({ error: 'Senha deve ter pelo menos 4 caracteres.' })
 
   db.updateAppUser(user.id, { password_hash: bcrypt.hashSync(newPassword, 10) })
+  tentativas.delete(k.user)                               // sucesso zera o contador do usuário
+  tentativas.delete(chaves('login', req, username).user)  // e libera o login dele
   const newJwtSecret = crypto.randomBytes(64).toString('hex')
   db.setSetting('jwt_secret', newJwtSecret)
 
   const token = makeToken(user)
   res.json({ token, user: { id: user.id, name: user.name, username: user.username, role: user.role } })
 })
+
+// Para testes: permite injetar o relógio do limitador de tentativas
+router.definirRelogio = (fn) => { relogio = fn }
 
 module.exports = router
