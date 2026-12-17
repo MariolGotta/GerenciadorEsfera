@@ -15,10 +15,15 @@ const router = express.Router()
 // usuário para um usuário errando não travar os colegas do mesmo IP).
 // O bloqueio tem prazo fixo: tentativas durante o bloqueio não o prolongam.
 // Login e recuperação (/recover) têm contadores separados.
+// /recover tem ainda um contador GLOBAL (o segredo TOTP é um só para o sistema,
+// então trocar o username não pode dar novas tentativas): 10 falhas em 15 min
+// bloqueiam o /recover para todos por 15 min.
 const JANELA_MS       = 15 * 60 * 1000
 const BLOQUEIO_MS     = 15 * 60 * 1000
 const MAX_FALHAS_USER = 5
 const MAX_FALHAS_IP   = 20
+const MAX_FALHAS_RECOVER_GLOBAL = 10
+const LIMITES = { user: MAX_FALHAS_USER, ip: MAX_FALHAS_IP, global: MAX_FALHAS_RECOVER_GLOBAL }
 const tentativas = new Map() // chave -> { falhas: [timestamps], bloqueadoAte }
 let relogio = () => Date.now()
 
@@ -56,9 +61,9 @@ function chaves(tipo, req, username) {
   }
 }
 
-// Devolve true (e responde 429) se o usuário ou o IP estiver bloqueado
+// Devolve true (e responde 429) se alguma das chaves (usuário, IP...) estiver bloqueada
 function estaBloqueado(res, k) {
-  const resta = Math.max(bloqueioRestante(k.user), bloqueioRestante(k.ip))
+  const resta = Math.max(...Object.values(k).map(bloqueioRestante))
   if (!resta) return false
   const minutos = Math.ceil(resta / 60000)
   res.set('Retry-After', String(Math.ceil(resta / 1000)))
@@ -67,8 +72,7 @@ function estaBloqueado(res, k) {
 }
 
 function falhou(k) {
-  registrarFalha(k.user, MAX_FALHAS_USER)
-  registrarFalha(k.ip, MAX_FALHAS_IP)
+  for (const [nome, chave] of Object.entries(k)) registrarFalha(chave, LIMITES[nome])
 }
 
 function getOrCreateSecret() {
@@ -203,7 +207,7 @@ router.post('/recover', (req, res) => {
   const totpSecret = db.getSetting('totp_secret')
   if (!totpSecret) return res.status(400).json({ error: 'Recuperação via Google Authenticator não configurada.' })
 
-  const k = chaves('recover', req, username)
+  const k = { ...chaves('recover', req, username), global: 'recover:global' }
   if (estaBloqueado(res, k)) return
 
   const valid = speakeasy.totp.verify({ secret: totpSecret, encoding: 'base32', token: String(totpCode).replace(/\s/g, ''), window: 1 })
