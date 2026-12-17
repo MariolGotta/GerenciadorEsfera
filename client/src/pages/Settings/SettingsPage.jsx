@@ -355,7 +355,7 @@ export default function SettingsPage({ addToast, currentUser }) {
                 <input className="input font-mono text-sm" type={showObrasSecret ? 'text' : 'password'}
                   value={settings.obras_sso_secret}
                   onChange={e => set('obras_sso_secret', e.target.value)}
-                  placeholder={settings.obras_sso_secret_set ? 'Configurado — deixe em branco para manter' : 'Mínimo 32 caracteres (o mesmo do Esfera Obras)'} />
+                  placeholder={settings.obras_sso_secret_set ? 'Configurado — deixe em branco para manter' : 'Texto gerado pelo comando do guia (o mesmo do Esfera Obras)'} />
                 <button type="button" className="btn-secondary btn-sm shrink-0"
                   onClick={() => setShowObrasSecret(s => !s)}>
                   {showObrasSecret ? '🙈' : '👁️'}

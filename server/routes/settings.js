@@ -3,7 +3,7 @@ const router = express.Router()
 const fs = require('fs')
 const path = require('path')
 const db = require('../database')
-const { SEGREDO_MINIMO: SSO_SEGREDO_MINIMO, segredoDoAmbiente, canonicalizarObrasUrl } = require('../obrasConfig')
+const { segredoDoAmbiente, segredoValido, canonicalizarObrasUrl } = require('../obrasConfig')
 
 // Chaves secretas (jwt_secret, trello_token, wp_app_password, totp_secret...):
 // o valor nunca sai pela API; só se informa se está configurado (<chave>_set).
@@ -26,10 +26,9 @@ function validarObras(data) {
     if (segredoDoAmbiente()) {
       return 'O segredo do login único está definido no servidor (variável OBRAS_SSO_SECRET) e não pode ser gravado pela tela. Deixe o campo em branco.'
     }
-    if (typeof s !== 'string' || s.length < SSO_SEGREDO_MINIMO) {
-      return `Segredo do login único do Esfera Obras deve ter pelo menos ${SSO_SEGREDO_MINIMO} caracteres.`
+    if (!segredoValido(s)) {
+      return 'Segredo do login único inválido: use o texto gerado pelo comando do guia (32 a 256 letras, números, - ou _, sem aspas nem espaços).'
     }
-    if (s.trim() !== s) return 'Segredo do login único do Esfera Obras não pode ter espaços no início ou no fim.'
     if (s === db.getSetting('jwt_secret')) return 'Segredo do login único do Esfera Obras deve ser diferente do segredo interno do sistema.'
   }
   return null

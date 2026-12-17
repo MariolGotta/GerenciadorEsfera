@@ -1,17 +1,17 @@
 // Login único com o Esfera Obras: regras de configuração usadas pelas rotas
 // de Configurações (gravar) e do ticket (ler).
 
-const SEGREDO_MINIMO = 32
-
 // Segredo vindo da variável de ambiente OBRAS_SSO_SECRET (pontas sem espaços,
 // quebras de linha nem BOM). Texto vazio = variável não definida.
 function segredoDoAmbiente() {
   return String(process.env.OBRAS_SSO_SECRET || '').replace(/^[\s﻿]+|[\s﻿]+$/g, '')
 }
 
-// Formato aceito para o segredo
+// Formato aceito para o segredo: 32 a 256 letras, números, - ou _ (o hex de 64
+// caracteres gerado pelo comando do guia serve), com pelo menos 10 caracteres distintos.
+const SEGREDO_FORMATO = /^[A-Za-z0-9_-]{32,256}$/
 function segredoValido(s) {
-  return typeof s === 'string' && s.length >= SEGREDO_MINIMO
+  return typeof s === 'string' && SEGREDO_FORMATO.test(s) && new Set(s).size >= 10
 }
 
 // Endereço do Esfera Obras na forma canônica (origin + caminho, sem barra no fim),
@@ -28,4 +28,4 @@ function canonicalizarObrasUrl(entrada) {
   return (u.origin + u.pathname).replace(/\/+$/, '')
 }
 
-module.exports = { SEGREDO_MINIMO, segredoDoAmbiente, segredoValido, canonicalizarObrasUrl }
+module.exports = { segredoDoAmbiente, segredoValido, canonicalizarObrasUrl }

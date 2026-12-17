@@ -23,7 +23,10 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 Aparece um texto de 64 letras e números. **Esse é o segredo.** Copie. Não mande por e-mail nem por WhatsApp, e não
 salve em arquivo solto.
 
-Regras: pelo menos 32 caracteres, sem espaço no começo ou no fim, e **diferente** de qualquer outra senha do sistema.
+Regras do Gerenciador: de 32 a 256 caracteres, **só letras sem acento, números, `-` e `_`**, com pelo menos 10
+caracteres diferentes. Sem aspas, sem espaços e sem quebra de linha. Tem que ser **diferente** de qualquer outra senha do
+sistema. O texto gerado pelo comando acima já segue essas regras: use sempre ele, sem inventar um segredo à mão.
+Um segredo fora dessas regras é recusado na tela e, se vier da variável `OBRAS_SSO_SECRET`, desliga o login único.
 
 ### 2. Colar o MESMO segredo nos dois sistemas
 
@@ -73,7 +76,7 @@ Para tirar o acesso, apague esse campo e salve, ou desative a pessoa no Esfera O
 |---|---|
 | O item **Obras** não aparece | Confira em Configurações se o endereço e o segredo estão preenchidos, e em Usuários se a pessoa tem o login no Esfera Obras. Peça para ela apertar F5. |
 | "O navegador bloqueou a nova aba" | Permita pop-ups para o endereço do Gerenciador no navegador e clique de novo. |
-| "O acesso ao Esfera Obras não está configurado" | Falta o endereço ou o segredo em Configurações (ou o segredo tem menos de 32 caracteres). |
+| "O acesso ao Esfera Obras não está configurado" | Falta o endereço ou o segredo, ou o segredo está fora das regras (por exemplo, com aspas ou espaços na variável `OBRAS_SSO_SECRET`). Gere outro com o comando do guia. |
 | "Seu usuário não tem acesso ao Esfera Obras" | O campo "Login no Esfera Obras" da pessoa está vazio. Um administrador precisa preencher. |
 | A aba abre, mas aparece "Seu usuário não está liberado no Esfera Obras" | O login escrito no Gerenciador não existe no Esfera Obras, está diferente (maiúsculas, pontos) ou o usuário está inativo lá. |
 | A aba abre com erro de ticket ou pede senha | Os segredos estão diferentes nos dois lados, ou o relógio de um dos servidores está errado (o ticket vale 60 s). Cole o segredo de novo nos dois lados e reinicie o Esfera Obras. |

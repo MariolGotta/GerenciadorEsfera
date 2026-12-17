@@ -55,8 +55,8 @@ test('segredo curto (menos de 32), não-texto, com espaço nas pontas ou igual a
   }
   assert.strictEqual(h.db.getSetting('obras_sso_secret'), SEGREDO_SSO)
   assert.notStrictEqual(h.db.getSetting('wp_url'), 'http://nao-pode-gravar.invalid') // nada foi gravado
-  assert.strictEqual((await put({ obras_sso_secret: 'd'.repeat(32) })).status, 200)
-  assert.strictEqual(h.db.getSetting('obras_sso_secret'), 'd'.repeat(32))
+  assert.strictEqual((await put({ obras_sso_secret: 'abcdefghij0123456789_-ABCDEFGHIJ' })).status, 200)
+  assert.strictEqual(h.db.getSetting('obras_sso_secret'), 'abcdefghij0123456789_-ABCDEFGHIJ')
 })
 
 test('obras_url: só http/https; barra no fim é removida; vazio desliga', async () => {
