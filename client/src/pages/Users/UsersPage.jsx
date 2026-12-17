@@ -55,7 +55,7 @@ export default function UsersPage({ addToast, currentUser }) {
     setSaving(true)
     try {
       const payload = { name: form.name, username: form.username, role: form.role }
-      if (podeEditarObras) payload.obras_login = form.obras_login.trim()
+      if (podeEditarObras) payload.obras_login = form.obras_login // sem aparar: o servidor recusa espaços nas pontas
       const r = await api.post('/users', payload)
       setTempPass(r.data.tempPassword)
       setSelected(r.data)
@@ -72,7 +72,7 @@ export default function UsersPage({ addToast, currentUser }) {
     setSaving(true)
     try {
       const payload = { name: form.name, role: form.role }
-      if (podeEditarObras) payload.obras_login = form.obras_login.trim()
+      if (podeEditarObras) payload.obras_login = form.obras_login // sem aparar: o servidor recusa espaços nas pontas
       if (newPassword) payload.password = newPassword
       await api.put(`/users/${selected.id}`, payload)
       addToast('Usuário atualizado!', 'success')

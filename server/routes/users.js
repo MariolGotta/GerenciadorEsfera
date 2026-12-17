@@ -17,9 +17,14 @@ function validarObrasLogin(v) {
   if (v === undefined) return { valor: undefined }
   if (v === null || v === '') return { valor: null }
   if (typeof v !== 'string') return { erro: 'Login no Esfera Obras deve ser um texto.' }
-  if (v.trim() !== v) return { erro: 'Login no Esfera Obras não pode ter espaços no início ou no fim.' }
+  // Recusa em vez de aparar: o valor vai no ticket exatamente como cadastrado
+  if (/^[\s\p{Z}\uFEFF]|[\s\p{Z}\uFEFF]$/u.test(v)) return { erro: 'Login no Esfera Obras não pode ter espaços no início ou no fim.' }
   if (v.length > 64) return { erro: 'Login no Esfera Obras deve ter no máximo 64 caracteres.' }
-  if (/[\u0000-\u001f\u007f-\u009f]/.test(v)) return { erro: 'Login no Esfera Obras tem caracteres inválidos.' }
+  // Controle (C0/C1), formatação invisível/bidi (Cf) e separadores de linha/parágrafo
+  if (/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(v)) return { erro: 'Login no Esfera Obras tem caracteres inválidos (invisíveis ou de controle).' }
+  if (v.normalize('NFC') !== v) {
+    return { erro: 'Login no Esfera Obras tem acentos em formato não padronizado (NFC). Apague e digite o login de novo.' }
+  }
   return { valor: v }
 }
 
