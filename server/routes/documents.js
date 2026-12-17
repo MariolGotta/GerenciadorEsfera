@@ -71,11 +71,20 @@ router.post('/generate/:clientId', (req, res) => {
 // GET /api/docs/download/:filename
 router.get('/download/:filename', (req, res) => {
   try {
-    const docsPath = db.getDocsPath()
-    const fileName = decodeURIComponent(req.params.filename)
-    const filePath = path.join(docsPath, fileName)
+    const docsPath = path.resolve(db.getDocsPath())
+    // O Express já decodifica o parâmetro uma vez; não decodificar de novo
+    const fileName = req.params.filename
+    // Só nomes simples, dentro da pasta de documentos
+    if (!fileName || !fileName.trim() || fileName.includes('\0') ||
+        fileName.includes('/') || fileName.includes('\\') || fileName === '.' || fileName === '..') {
+      return res.status(400).json({ error: 'Nome de arquivo inválido' })
+    }
+    const filePath = path.resolve(docsPath, fileName)
+    if (!filePath.startsWith(docsPath + path.sep)) {
+      return res.status(400).json({ error: 'Nome de arquivo inválido' })
+    }
 
-    if (!fs.existsSync(filePath)) {
+    if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
       return res.status(404).json({ error: 'Arquivo não encontrado' })
     }
 

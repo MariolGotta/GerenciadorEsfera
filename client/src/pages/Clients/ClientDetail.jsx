@@ -354,7 +354,7 @@ export default function ClientDetail({ client, onBack, onEdit, onRefresh, addToa
                           </a>
                         )}
                         {d.file_path && (
-                          <a href={`/api/docs/download/${encodeURIComponent(d.file_name)}`} download className="btn-secondary btn-sm">
+                          <a href={`/api/docs/download/${encodeURIComponent(d.file_name)}?token=${encodeURIComponent(localStorage.getItem('esfera_token') || '')}`} download className="btn-secondary btn-sm">
                             ⬇️ Baixar
                           </a>
                         )}

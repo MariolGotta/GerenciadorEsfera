@@ -92,7 +92,7 @@ export default function DocumentsPage({ addToast }) {
         ...genExtra
       })
       addToast(`${templateName} gerado!`, 'success')
-      window.open(`/api/docs/download/${encodeURIComponent(r.data.fileName)}`, '_blank')
+      window.open(`/api/docs/download/${encodeURIComponent(r.data.fileName)}?token=${encodeURIComponent(localStorage.getItem('esfera_token') || '')}`, '_blank')
       loadDocs()
     } catch (e) { addToast(e.message, 'error') }
     finally { setGenerating(false) }
@@ -432,7 +432,7 @@ export default function DocumentsPage({ addToast }) {
                                 </a>
                               )}
                               {d.file_path && (
-                                <a href={`/api/docs/download/${encodeURIComponent(d.file_name)}`} download className="btn-secondary btn-sm">
+                                <a href={`/api/docs/download/${encodeURIComponent(d.file_name)}?token=${encodeURIComponent(localStorage.getItem('esfera_token') || '')}`} download className="btn-secondary btn-sm">
                                   ⬇️ Baixar
                                 </a>
                               )}

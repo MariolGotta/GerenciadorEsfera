@@ -64,17 +64,14 @@ app.get('/api/events', (req, res) => {
 // Rotas públicas (sem autenticação)
 app.use('/api/auth', require('./routes/auth'))
 
-// Download de arquivos — público (sem JWT para funcionar com <a href> direto)
-app.get('/api/docs/download/:filename', (req, res) => {
-  try {
-    const docsPath = db.getDocsPath()
-    const fileName = decodeURIComponent(req.params.filename)
-    const filePath = path.join(docsPath, fileName)
-    if (!fs.existsSync(filePath)) return res.status(404).json({ error: 'Arquivo não encontrado' })
-    res.download(filePath, fileName)
-  } catch (err) {
-    res.status(500).json({ error: err.message })
+// Download de arquivos — exige login. Links <a href>/window.open não enviam
+// cabeçalho, então aceita também ?token= (como o SSE). A rota em si fica em
+// routes/documents.js, atrás do authMiddleware.
+app.use('/api/docs/download', (req, res, next) => {
+  if (!req.headers['authorization'] && typeof req.query.token === 'string') {
+    req.headers['authorization'] = `Bearer ${req.query.token}`
   }
+  next()
 })
 
 // Rotas protegidas (exigem token JWT)
