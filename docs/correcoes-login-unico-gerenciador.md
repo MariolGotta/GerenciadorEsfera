@@ -118,3 +118,156 @@ login de cada pessoa, como conferir, e traz uma tabela "se der erro".
    pelo build e pela leitura do código.
 9. O `git commit` mostra um aviso `packed-refs.lock: Read-only file system` (ambiente do agente), mas os commits
    foram gravados normalmente.
+
+---
+
+# Rodada 2 (achados do auditor, `docs/revisao-login-unico-auditor.md` na branch `aud-sso-ger`)
+
+Mesmas regras: para cada item de servidor escrevi o teste antes e conferi que ele falhava. Um commit por item, sem
+push nem merge, e só segredos inventados nos testes. O auditor aprovou com ressalvas, sem nada crítico.
+
+Decisões do dono que segui:
+- o administrador continua podendo preencher o `obras_login`;
+- login-CSRF e HTTP sem HTTPS são riscos aceitos;
+- o `obras_login` **não é transformado** (sem minúsculas, sem aparar, sem NFC) e vai no ticket exatamente como
+  cadastrado.
+
+| # | Achado | Commit |
+|---|--------|--------|
+| 1 | SEC-1: registro de trocas (`obras_login_log`) e admin não altera o próprio login | `cbd91a2` |
+| 2 | SEC-2: 10 tickets por minuto por usuário e limpeza do `obras_sso_log` com mais de 180 dias | `f9d7c6d` |
+| 3 | SEC-3: segredo lido primeiro da variável `OBRAS_SSO_SECRET` | `4111509` |
+| 4 | SEC-4: `obras_url` gravada na forma canônica, com regras mais rígidas | `fd29e29` |
+| 5 | SEC-5: `obras_login` recusa invisíveis, separadores, espaço nas pontas e texto fora de NFC | `a2df581` |
+| 6 | SEC-6: `nome` limpo no ticket | `d70c62d` |
+| 7 | SEC-7: formato fechado para o segredo | `5da76cf` |
+| 8 | Guia: revogação, ticket sem criptografia, quem pode o quê, tabelas de log | `07f5f46` |
+| 9 | Teste do frontend comportamental (executa o trecho do clique) | `e86d20c` |
+
+## Resultado dos testes (rodada 2)
+
+`npm test` → **189 testes: 189 passaram, 0 falharam, 0 ignorados** (Linux). Na rodada 1 eram 144. Arquivos novos:
+`item16` a `item22`. `item11`, `item14` e `item15` foram ampliados ou ajustados (o `item14` aceitava espaço nas
+pontas da URL e um segredo `'d'×32`, que agora são recusados).
+
+O build do frontend (`vite build`) compila sem erro, com saída em pasta temporária.
+
+## 1. SEC-1: registro de trocas e autoedição (`cbd91a2`)
+
+- Nova tabela `obras_login_log(id, alvo_id, por_id, antes, depois, criado_em)`, criada por migração idempotente
+  (conferida no `item11` com um banco antigo).
+- `POST /api/users` grava uma linha quando o usuário já é criado com login. `PUT /api/users/:id` grava uma linha
+  quando o valor **muda**. O registro e a alteração ficam na mesma transação.
+- Um admin que não é owner, tentando **mudar** o próprio `obras_login`, recebe **403** "Peça a outro administrador
+  para alterar seu login no Esfera Obras.". Nada do pedido é aplicado (nem o nome junto) e nada é registrado.
+  Repetir o mesmo valor ou editar outros campos continua permitido. O owner pode mudar o dele.
+
+## 2. SEC-2: limite e limpeza (`f9d7c6d`)
+
+- `POST /api/obras/ticket` aceita **10 tickets por minuto por usuário**, em janela deslizante e em memória (reiniciar
+  o serviço zera). Passando disso: **429** "Muitos pedidos de acesso ao Esfera Obras. Aguarde um minuto e tente de
+  novo.", com `Retry-After`, sem ticket e sem linha no log. A conta é feita depois da verificação de acesso, então
+  um 403 não gasta o limite.
+- O mapa tem teto de 10.000 usuários: primeiro tira os vencidos e, se ainda passar, os mais antigos. O relógio é
+  injetável (`definirRelogio`), como em `auth.js`.
+- `database.initialize()` apaga as linhas de `obras_sso_log` com mais de 180 dias.
+
+## 3. SEC-3: segredo pela variável de ambiente (`4111509`)
+
+- O segredo vem de `OBRAS_SSO_SECRET`. O código tira das pontas espaços, quebras (CRLF) e BOM. Se a variável
+  estiver vazia, o segredo vem do banco. O `dotenv` já lê o `.env` da pasta do Gerenciador.
+- Se a variável estiver preenchida mas for inválida, o login único fica **desligado**. Ele não volta a usar o
+  banco, porque o pedido foi "só se vazia, do banco".
+- O `GET /api/settings` devolve `obras_sso_secret_env_set` (e `obras_sso_secret_set: true`), nunca o valor. Com a
+  variável definida, o `PUT` recusa gravar o segredo no banco (**400**, "definido no servidor"). Vazio continua
+  aceito.
+- A tela mostra o campo travado: "Definido no servidor (variável OBRAS_SSO_SECRET)".
+- O guia recomenda a variável e avisa que o `esfera.db` e seus backups valem como senha de administrador do Esfera
+  Obras.
+
+## 4. SEC-4: `obras_url` (`fd29e29`)
+
+- Nova função `canonicalizarObrasUrl` (`server/obrasConfig.js`), usada para gravar e para ler.
+- Exige `http://` ou `https://` logo no começo. Recusa `?` e `#` (mesmo vazios), qualquer espaço, TAB ou quebra,
+  aspas, `<`, `>`, `\`, caracteres de controle ou invisíveis, usuário/senha e outros esquemas.
+- Grava `origin + pathname` sem barra no fim. Exemplos: `HTTP://SERVIDOR:8765/` vira `http://servidor:8765`, e
+  `http://s/a/../obras` vira `http://s/obras`.
+- Os casos do auditor são recusados: `http:obras.invalid`, `http://x/#`, `http://x/y?` e TAB no meio.
+- Um valor antigo fora da regra gravado no banco **desliga** o login único.
+
+## 5. SEC-5: `obras_login` (`a2df581`)
+
+- Continua recusando C0/C1. Passa a recusar também `\p{Cf}` (RLO, U+200B, ZWJ, soft hyphen, BOM),
+  `\p{Zl}`/`\p{Zp}` (U+2028/U+2029) e qualquer espaço Unicode nas pontas (NBSP, ideográfico). Ele recusa em vez de
+  aparar.
+- Recusa texto fora de NFC, com a mensagem "acentos em formato não padronizado (NFC). Apague e digite o login de
+  novo.".
+- **Nada é transformado.** `ADMIN`, `José` e `Maria Silva` são gravados e vão no ticket byte a byte (há teste). A
+  unicidade **não** é imposta.
+- Frontend: a tela de Usuários **não apara mais** o valor antes de enviar. O servidor recusa e mostra a mensagem.
+
+## 6. SEC-6: `nome` no ticket (`d70c62d`)
+
+Controle (C0/C1) e U+2028/U+2029 viram espaço, e o texto é cortado em 100 caracteres, contados por caractere para
+não partir emoji. O nome gravado no Gerenciador não muda.
+
+## 7. SEC-7: formato do segredo (`5da76cf`)
+
+- Só é aceito `^[A-Za-z0-9_-]{32,256}$` com pelo menos 10 caracteres distintos. O hex de 64 caracteres do comando
+  do guia e o base64url passam.
+- A nova mensagem aponta o comando do guia. A mesma regra vale para a variável e para o valor já gravado no banco:
+  se não passar, o login único fica desligado. A recusa de valor igual ao `jwt_secret` continua.
+
+## 8. Guia (`07f5f46`)
+
+`docs/login-unico.md` ganhou:
+- (a) desativar no Gerenciador não derruba a sessão já aberta no Esfera Obras; é preciso desativar lá também;
+- (b) o ticket viaja sem criptografia (vale 60 s e uma vez);
+- (c) quem edita `obras_login` entra em qualquer conta do Esfera Obras, inclusive de administrador, então todo
+  administrador do Gerenciador deve ser tratado como administrador do Esfera Obras;
+- (d) a tabela dos registros `obras_sso_log` e `obras_login_log`;
+- o limite de 10 por minuto, a comparação letra por letra, as regras do segredo e novas linhas na tabela "se der
+  erro".
+
+## 9. Teste do frontend (`e86d20c`)
+
+O `item15` agora extrai a função `abrirObras` do `Sidebar.jsx` e a executa com um navegador simulado. Ele confere:
+- a ordem exata `open('', '_blank')` → `opener = null` → `POST /obras/ticket` → `submit`;
+- o formulário POST com um único campo oculto `ticket`, dentro do documento da aba;
+- que o ticket não aparece em nenhum endereço;
+- que, se der erro, a aba é fechada e o aviso aparece;
+- que, com pop-up bloqueado, o aviso aparece e o ticket nem é pedido.
+
+Mutações conferidas (todas fazem o teste falhar):
+- tirar `aba.opener = null`;
+- mover o `opener = null` para depois do pedido;
+- usar GET;
+- colocar o ticket na URL;
+- tirar o `close()`;
+- tirar o `window.open`.
+
+## Rodada 2: o que o dono precisa fazer ao subir
+
+1. Recompilar o frontend (`compilar.bat`) e reiniciar (`iniciar.bat`). O banco migra sozinho (tabela nova
+   `obras_login_log`).
+2. **Recomendado:** colocar `OBRAS_SSO_SECRET=<segredo>` no `.env` da pasta do Gerenciador e reiniciar, em vez de
+   gravar o segredo pela tela.
+3. Se algum endereço ou segredo foi gravado em teste antes desta rodada e não segue as regras novas, o botão
+   **Obras** some. É só gravar de novo em Configurações.
+
+## Rodada 2: dúvidas e pendências (não decidi)
+
+1. **Unicidade do `obras_login`:** dois usuários do Gerenciador ainda podem apontar para a mesma conta do Esfera
+   Obras (decisão pendente do dono).
+2. **Variável inválida:** com `OBRAS_SSO_SECRET` preenchida mas fora das regras (por exemplo, entre aspas), o login
+   único **desliga** e não volta a usar o banco. Escolhi falhar fechado. Não há aviso no console; se o dono quiser
+   um aviso, é simples de acrescentar.
+3. **Autoedição:** o bloqueio vale só quando o valor **muda** (repetir o mesmo valor passa). Um admin ainda pode
+   pedir a um colega admin para trocar o dele. Isso fica registrado em `obras_login_log`, mas não é impedido
+   (decisão do dono de manter os admins).
+4. **`obras_login_log` não é apagado** e não há tela para vê-lo. Hoje só dá para consultar direto no banco.
+5. **`nome` no ticket:** conforme o pedido, só controle e separadores de linha viram espaço. Caracteres `\p{Cf}`
+   (por exemplo RLO) e HTML no nome continuam passando, então o Esfera Obras deve escapar o `nome` no log e no HTML.
+6. O limite de tickets é em memória: reiniciar zera, e com mais de um processo do Gerenciador cada um teria o seu
+   (hoje é um só).
+7. Continua **sem teste em navegador real e no Windows**.
