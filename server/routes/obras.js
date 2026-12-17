@@ -5,10 +5,10 @@ const express = require('express')
 const crypto  = require('crypto')
 const jwt     = require('jsonwebtoken')
 const db      = require('../database')
+const { segredoDoAmbiente, segredoValido } = require('../obrasConfig')
 
 const router = express.Router()
 
-const SEGREDO_MINIMO = 32
 const VALIDADE_S     = 60
 
 // Limite de tickets por usuário (em memória; reiniciar o serviço zera)
@@ -50,9 +50,12 @@ function obrasUrl() {
   return bruto
 }
 
+// Primeiro a variável de ambiente OBRAS_SSO_SECRET; só se estiver vazia, o banco.
+// Variável preenchida mas inválida desliga o login único (não cai para o banco).
 function segredoSso() {
-  const s = db.getSetting('obras_sso_secret')
-  return typeof s === 'string' && s.length >= SEGREDO_MINIMO ? s : null
+  const env = segredoDoAmbiente()
+  const s = env || db.getSetting('obras_sso_secret')
+  return segredoValido(s) ? s : null
 }
 
 // Lê tudo do banco a cada chamada. Devolve { url, segredo, user } ou { erro }.

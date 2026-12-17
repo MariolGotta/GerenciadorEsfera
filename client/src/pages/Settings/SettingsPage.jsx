@@ -347,6 +347,10 @@ export default function SettingsPage({ addToast, currentUser }) {
             </div>
             <div>
               <label className="label">Segredo do login único</label>
+              {settings.obras_sso_secret_env_set ? (
+                <input className="input font-mono text-sm bg-gray-50" readOnly disabled
+                  value="Definido no servidor (variável OBRAS_SSO_SECRET)" />
+              ) : (
               <div className="flex gap-2">
                 <input className="input font-mono text-sm" type={showObrasSecret ? 'text' : 'password'}
                   value={settings.obras_sso_secret}
@@ -357,6 +361,7 @@ export default function SettingsPage({ addToast, currentUser }) {
                   {showObrasSecret ? '🙈' : '👁️'}
                 </button>
               </div>
+              )}
               <p className="text-xs text-gray-400 mt-1">
                 Veja como gerar e configurar em docs/login-unico.md.
               </p>

@@ -3,6 +3,7 @@ const router = express.Router()
 const fs = require('fs')
 const path = require('path')
 const db = require('../database')
+const { SEGREDO_MINIMO: SSO_SEGREDO_MINIMO, segredoDoAmbiente } = require('../obrasConfig')
 
 // Chaves secretas (jwt_secret, trello_token, wp_app_password, totp_secret...):
 // o valor nunca sai pela API; só se informa se está configurado (<chave>_set).
@@ -10,7 +11,6 @@ const SEGREDO = /(secret|token|password|hash)/i
 
 // Login único com o Esfera Obras: valida obras_url (normaliza, sem barra no fim)
 // e obras_sso_secret antes de gravar qualquer coisa. Devolve a mensagem de erro ou null.
-const SSO_SEGREDO_MINIMO = 32
 function validarObras(data) {
   if (data.obras_url !== undefined && data.obras_url !== null) {
     const erroUrl = 'Endereço do Esfera Obras inválido: use http:// ou https:// (ex.: http://servidor:8765).'
@@ -26,6 +26,9 @@ function validarObras(data) {
   }
   const s = data.obras_sso_secret
   if (s !== undefined && s !== null && s !== '') {
+    if (segredoDoAmbiente()) {
+      return 'O segredo do login único está definido no servidor (variável OBRAS_SSO_SECRET) e não pode ser gravado pela tela. Deixe o campo em branco.'
+    }
     if (typeof s !== 'string' || s.length < SSO_SEGREDO_MINIMO) {
       return `Segredo do login único do Esfera Obras deve ter pelo menos ${SSO_SEGREDO_MINIMO} caracteres.`
     }
@@ -45,6 +48,10 @@ router.get('/', (req, res) => {
       if (SEGREDO.test(key)) safe[`${key}_set`] = !!value
       else safe[key] = value
     }
+    // Segredo do login único definido na variável de ambiente do servidor
+    const segredoNoServidor = !!segredoDoAmbiente()
+    safe.obras_sso_secret_env_set = segredoNoServidor
+    safe.obras_sso_secret_set = segredoNoServidor || !!safe.obras_sso_secret_set
     res.json(safe)
   } catch (err) {
     res.status(500).json({ error: err.message })

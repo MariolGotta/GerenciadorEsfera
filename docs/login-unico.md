@@ -29,14 +29,25 @@ Regras: pelo menos 32 caracteres, sem espaço no começo ou no fim, e **diferent
 
 - **Esfera Obras:** no arquivo `.env` da pasta de dados do Esfera Obras, acrescente uma linha
   `ESFERA_SSO_SEGREDO=<cole aqui o segredo>` e reinicie o Esfera Obras.
-- **Gerenciador:** entre como **Owner** → **Configurações** → quadro **Esfera Obras**:
+- **Gerenciador (recomendado):** no arquivo `.env` da pasta do Gerenciador (a mesma onde fica o `iniciar.bat`;
+  se não existir, crie), acrescente uma linha `OBRAS_SSO_SECRET=<cole aqui o segredo>` e reinicie o Gerenciador.
+  Em Configurações, o campo do segredo passa a mostrar **"Definido no servidor (variável OBRAS_SSO_SECRET)"** e
+  não pode ser alterado pela tela. Se essa variável estiver preenchida, o segredo gravado no banco é ignorado.
+- **Gerenciador (alternativa, pela tela):** entre como **Owner** → **Configurações** → quadro **Esfera Obras**:
   - **Endereço do Esfera Obras:** o endereço que se usa para abrir o Esfera Obras na rede, por exemplo
     `http://servidor:8765`. Só `http://` ou `https://`. A barra do fim é tirada automaticamente.
-  - **Segredo do login único:** cole o segredo.
+  - **Segredo do login único:** cole o segredo (só se você **não** usou a variável `OBRAS_SSO_SECRET`). Ele fica
+    guardado no banco do Gerenciador (`esfera.db`).
   - Clique em **Salvar Configurações**. Depois de salvo, o campo do segredo aparece vazio com o texto
     "Configurado — deixe em branco para manter". Isso é normal: o segredo nunca é mostrado de novo.
 
 Se o segredo for diferente nos dois lados, ninguém consegue entrar pelo botão.
+
+> **Cuidado com o banco e os backups.** Se o segredo estiver gravado pela tela, quem tiver uma cópia do
+> `esfera.db` (ou de um backup dele) consegue entrar no Esfera Obras como **qualquer** usuário, inclusive
+> administrador. Trate o `esfera.db` e todos os backups como uma **senha de administrador do Esfera Obras**:
+> guarde em local fechado e não deixe em pasta compartilhada. O ideal é usar a variável `OBRAS_SSO_SECRET`
+> no `.env` (e não copiar esse `.env` junto com os backups).
 
 ### 3. Liberar cada pessoa
 
