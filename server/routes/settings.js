@@ -3,7 +3,7 @@ const router = express.Router()
 const fs = require('fs')
 const path = require('path')
 const db = require('../database')
-const { SEGREDO_MINIMO: SSO_SEGREDO_MINIMO, segredoDoAmbiente } = require('../obrasConfig')
+const { SEGREDO_MINIMO: SSO_SEGREDO_MINIMO, segredoDoAmbiente, canonicalizarObrasUrl } = require('../obrasConfig')
 
 // Chaves secretas (jwt_secret, trello_token, wp_app_password, totp_secret...):
 // o valor nunca sai pela API; só se informa se está configurado (<chave>_set).
@@ -13,16 +13,13 @@ const SEGREDO = /(secret|token|password|hash)/i
 // e obras_sso_secret antes de gravar qualquer coisa. Devolve a mensagem de erro ou null.
 function validarObras(data) {
   if (data.obras_url !== undefined && data.obras_url !== null) {
-    const erroUrl = 'Endereço do Esfera Obras inválido: use http:// ou https:// (ex.: http://servidor:8765).'
+    const erroUrl = 'Endereço do Esfera Obras inválido: use http:// ou https:// seguido do servidor (ex.: http://servidor:8765), sem espaços, ?, # ou usuário/senha.'
     if (typeof data.obras_url !== 'string') return erroUrl
-    const url = data.obras_url.trim().replace(/\/+$/, '')
-    if (url) {
-      let u
-      try { u = new URL(url) } catch { return erroUrl }
-      if (u.protocol !== 'http:' && u.protocol !== 'https:') return erroUrl
-      if (!u.hostname || u.username || u.password || u.search || u.hash) return erroUrl
+    if (data.obras_url !== '') { // vazio = desligar
+      const url = canonicalizarObrasUrl(data.obras_url)
+      if (!url) return erroUrl
+      data.obras_url = url
     }
-    data.obras_url = url
   }
   const s = data.obras_sso_secret
   if (s !== undefined && s !== null && s !== '') {

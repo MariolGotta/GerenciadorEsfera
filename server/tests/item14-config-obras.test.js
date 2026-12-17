@@ -72,7 +72,7 @@ test('obras_url: só http/https; barra no fim é removida; vazio desliga', async
 
   assert.strictEqual((await put({ obras_url: 'https://obras.escritorio.local/' })).status, 200)
   assert.strictEqual(h.db.getSetting('obras_url'), 'https://obras.escritorio.local')
-  assert.strictEqual((await put({ obras_url: '  http://192.168.0.10:8765//  ' })).status, 200)
+  assert.strictEqual((await put({ obras_url: 'http://192.168.0.10:8765//' })).status, 200)
   assert.strictEqual(h.db.getSetting('obras_url'), 'http://192.168.0.10:8765')
   assert.strictEqual((await put({ obras_url: 'http://servidor/obras/' })).status, 200)
   assert.strictEqual(h.db.getSetting('obras_url'), 'http://servidor/obras')

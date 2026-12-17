@@ -5,7 +5,7 @@ const express = require('express')
 const crypto  = require('crypto')
 const jwt     = require('jsonwebtoken')
 const db      = require('../database')
-const { segredoDoAmbiente, segredoValido } = require('../obrasConfig')
+const { segredoDoAmbiente, segredoValido, canonicalizarObrasUrl } = require('../obrasConfig')
 
 const router = express.Router()
 
@@ -37,17 +37,9 @@ function excedeu(userId) {
   return false
 }
 
-// Endereço do Esfera Obras (http/https), sem barra no fim; null se inválido.
+// Endereço do Esfera Obras na forma canônica; null se vazio ou fora da regra.
 function obrasUrl() {
-  const bruto = String(db.getSetting('obras_url') || '').trim().replace(/\/+$/, '')
-  if (!bruto) return null
-  try {
-    const u = new URL(bruto)
-    if (u.protocol !== 'http:' && u.protocol !== 'https:') return null
-  } catch {
-    return null
-  }
-  return bruto
+  return canonicalizarObrasUrl(db.getSetting('obras_url'))
 }
 
 // Primeiro a variável de ambiente OBRAS_SSO_SECRET; só se estiver vazia, o banco.
