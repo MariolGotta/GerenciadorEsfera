@@ -14,8 +14,9 @@ Um commit por item, mais um commit de preparação dos testes e este relatório.
 
 ## Resultado dos testes
 
-`npm test` (na raiz do projeto), depois da Rodada 2 → **110 testes, 110 passaram, 0 falharam**
-(na Rodada 1 eram 51/51).
+`npm test` (na raiz do projeto), depois do ajuste da Rodada 3 → **111 testes, 111 passaram, 0 falharam, 0 ignorados**
+no Linux. Num Windows sem privilégio para criar link de arquivo, espera-se 107 passando e 4 ignorados (*skipped*),
+o que foi conferido simulando o `EPERM` no Linux. (Rodada 1: 51/51; Rodada 2: 110/110.)
 
 Os testes ficam em `server/tests/` e usam o executor nativo do Node (`node --test`), sem dependência nova.
 Cada arquivo sobe o app numa porta aleatória com banco SQLite e pasta de documentos **temporários em `/tmp`**
@@ -370,6 +371,11 @@ downloads passam a funcionar.
   Os geradores do sistema nunca criam nomes assim.
 - **Não rodou em Windows.** Junções e links do Windows, pastas em compartilhamento e unidades mapeadas foram
   cobertos só pela lógica com `path.win32`. Vale o teste no servidor sugerido pelo auditor, numa cópia do projeto.
+- **Testes de link no Windows (ajuste da rodada 3):** os testes com link simbólico de **arquivo** são ignorados
+  (aparecem como *skipped*) no Windows sem privilégio de administrador, que nega a criação com `EPERM`. A
+  **junção de pasta** (`'junction'` no Windows, link de pasta no Linux), que não exige privilégio, é testada nos
+  dois sistemas e também exercita o `realpathSync`. Os testes que não dependem de link ficam fora desse preparo
+  e passam em qualquer sistema.
 
 ## Rodada 2: o que o dono precisa fazer ao subir
 

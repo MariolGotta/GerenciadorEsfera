@@ -1,5 +1,15 @@
 // Item 10 (SEC-5): download resolve links simbólicos (realpath) e compara com
 // path.relative; pasta na raiz da unidade (D:\) não quebra os downloads.
+//
+// Portabilidade (o servidor real é Windows):
+// - O preparo comum NÃO cria links: testes que não dependem deles passam em
+//   qualquer sistema.
+// - Links de PASTA usam junção no Windows ('junction', não exige privilégio
+//   de administrador) e link simbólico comum nos outros sistemas. Ambos
+//   exercitam o fs.realpathSync.
+// - Links de ARQUIVO são criados só nos testes que precisam deles. Se o
+//   sistema negar (EPERM/EACCES, ex.: Windows sem privilégio), esses testes
+//   são pulados, não falham.
 const { test, before, after } = require('node:test')
 const assert = require('node:assert')
 const fs   = require('fs')
@@ -9,6 +19,8 @@ const documentsRouter = require('../routes/documents')
 
 const CONTEUDO_DOC     = 'conteudo-doc-item10'
 const CONTEUDO_SEGREDO = 'SEGREDO-FORA-DA-PASTA-ITEM10'
+const MSG_SKIP = 'sem permissao para criar link de arquivo neste sistema'
+const TIPO_LINK_PASTA = process.platform === 'win32' ? 'junction' : 'dir'
 let token
 
 before(async () => {
@@ -17,60 +29,47 @@ before(async () => {
   token = await h.login('func_links')
   fs.writeFileSync(path.join(h.docsDir, 'Doc_Item10.docx'), CONTEUDO_DOC)
   fs.writeFileSync(path.join(h.tmpDir, 'segredo10.txt'), CONTEUDO_SEGREDO)
-  // link dentro da pasta apontando para FORA
-  fs.symlinkSync(path.join(h.tmpDir, 'segredo10.txt'), path.join(h.docsDir, 'atalho_fora.docx'))
-  fs.symlinkSync(h.tmpDir, path.join(h.docsDir, 'pasta_fora'))
-  // link dentro da pasta apontando para DENTRO
-  fs.symlinkSync(path.join(h.docsDir, 'Doc_Item10.docx'), path.join(h.docsDir, 'atalho_dentro.docx'))
-  // link quebrado
-  fs.symlinkSync(path.join(h.tmpDir, 'nao-existe.txt'), path.join(h.docsDir, 'quebrado.docx'))
 })
 after(() => h.stop())
 
 const baixar = (nome) => h.request('GET', `/api/docs/download/${encodeURIComponent(nome)}`, { token })
 
-test('link simbólico dentro da pasta apontando para fora → 400, sem vazar', async () => {
-  const r = await baixar('atalho_fora.docx')
-  assert.strictEqual(r.status, 400)
-  assert.ok(!r.text.includes(CONTEUDO_SEGREDO))
-})
+// Cria (uma vez) os links de ARQUIVO. Devolve false se o sistema não permitir.
+let linksDeArquivo = null
+function criarLinksDeArquivo() {
+  if (linksDeArquivo !== null) return linksDeArquivo
+  try {
+    // apontando para FORA da pasta
+    fs.symlinkSync(path.join(h.tmpDir, 'segredo10.txt'), path.join(h.docsDir, 'atalho_fora.docx'), 'file')
+    // apontando para DENTRO da pasta
+    fs.symlinkSync(path.join(h.docsDir, 'Doc_Item10.docx'), path.join(h.docsDir, 'atalho_dentro.docx'), 'file')
+    // quebrado
+    fs.symlinkSync(path.join(h.tmpDir, 'nao-existe.txt'), path.join(h.docsDir, 'quebrado.docx'), 'file')
+    linksDeArquivo = true
+  } catch (err) {
+    if (err.code !== 'EPERM' && err.code !== 'EACCES') throw err
+    linksDeArquivo = false
+  }
+  return linksDeArquivo
+}
 
-test('link para pasta de fora não serve arquivos dela', async () => {
-  const r = await h.request('GET', '/api/docs/download/pasta_fora%2Fsegredo10.txt', { token })
-  assert.ok([400, 404].includes(r.status))
-  assert.ok(!r.text.includes(CONTEUDO_SEGREDO))
-  assert.ok([400, 404].includes((await baixar('pasta_fora')).status))
-})
+// Cria (uma vez) as junções/links de PASTA.
+let linksDePasta = false
+function criarLinksDePasta() {
+  if (linksDePasta) return
+  // dentro da pasta de documentos, apontando para a pasta-pai (FORA)
+  fs.symlinkSync(h.tmpDir, path.join(h.docsDir, 'pasta_fora'), TIPO_LINK_PASTA)
+  // fora, apontando para a pasta de documentos (para configurar DOCS_PATH por link)
+  fs.symlinkSync(h.docsDir, path.join(h.tmpDir, 'docs_link'), TIPO_LINK_PASTA)
+  linksDePasta = true
+}
 
-test('link simbólico apontando para dentro da pasta continua baixando', async () => {
-  const r = await baixar('atalho_dentro.docx')
-  assert.strictEqual(r.status, 200)
-  assert.strictEqual(r.text, CONTEUDO_DOC)
-})
-
-test('link quebrado → 404', async () => {
-  assert.strictEqual((await baixar('quebrado.docx')).status, 404)
-})
+// ── Sem links: passam em qualquer sistema ──────────────────────────────────
 
 test('arquivo normal continua baixando', async () => {
   const r = await baixar('Doc_Item10.docx')
   assert.strictEqual(r.status, 200)
   assert.strictEqual(r.text, CONTEUDO_DOC)
-})
-
-test('pasta de documentos configurada por um link simbólico continua funcionando', async () => {
-  const link = path.join(h.tmpDir, 'docs_link')
-  fs.symlinkSync(h.docsDir, link)
-  const antes = process.env.DOCS_PATH
-  process.env.DOCS_PATH = link
-  try {
-    const r = await baixar('Doc_Item10.docx')
-    assert.strictEqual(r.status, 200)
-    assert.strictEqual(r.text, CONTEUDO_DOC)
-    assert.strictEqual((await baixar('atalho_fora.docx')).status, 400)
-  } finally {
-    process.env.DOCS_PATH = antes
-  }
 })
 
 test('pasta de documentos inexistente → 404 sem expor o caminho', async () => {
@@ -80,6 +79,67 @@ test('pasta de documentos inexistente → 404 sem expor o caminho', async () => 
     const r = await baixar('Doc_Item10.docx')
     assert.strictEqual(r.status, 404)
     assert.ok(!r.text.includes(h.tmpDir))
+  } finally {
+    process.env.DOCS_PATH = antes
+  }
+})
+
+// ── Junção/link de PASTA (Windows: junção, sem privilégio) ──────────────────
+
+test('junção/link de pasta dentro da pasta apontando para fora → 400, sem vazar', async () => {
+  criarLinksDePasta()
+  // o próprio atalho resolve para fora da pasta: o realpath tem que barrar (400, não 404)
+  assert.strictEqual((await baixar('pasta_fora')).status, 400)
+  // e não dá para atravessar o atalho
+  const r = await h.request('GET', '/api/docs/download/pasta_fora%2Fsegredo10.txt', { token })
+  assert.ok([400, 404].includes(r.status))
+  assert.ok(!r.text.includes(CONTEUDO_SEGREDO))
+})
+
+test('pasta de documentos configurada por junção/link continua funcionando', async () => {
+  criarLinksDePasta()
+  const antes = process.env.DOCS_PATH
+  process.env.DOCS_PATH = path.join(h.tmpDir, 'docs_link')
+  try {
+    const r = await baixar('Doc_Item10.docx')
+    assert.strictEqual(r.status, 200)
+    assert.strictEqual(r.text, CONTEUDO_DOC)
+    assert.strictEqual((await baixar('pasta_fora')).status, 400)
+  } finally {
+    process.env.DOCS_PATH = antes
+  }
+})
+
+// ── Link de ARQUIVO (pulado se o sistema não permitir) ─────────────────────
+
+test('link de arquivo dentro da pasta apontando para fora → 400, sem vazar', async (t) => {
+  if (!criarLinksDeArquivo()) return t.skip(MSG_SKIP)
+  const r = await baixar('atalho_fora.docx')
+  assert.strictEqual(r.status, 400)
+  assert.ok(!r.text.includes(CONTEUDO_SEGREDO))
+})
+
+test('link de arquivo apontando para dentro da pasta continua baixando', async (t) => {
+  if (!criarLinksDeArquivo()) return t.skip(MSG_SKIP)
+  const r = await baixar('atalho_dentro.docx')
+  assert.strictEqual(r.status, 200)
+  assert.strictEqual(r.text, CONTEUDO_DOC)
+})
+
+test('link de arquivo quebrado → 404', async (t) => {
+  if (!criarLinksDeArquivo()) return t.skip(MSG_SKIP)
+  assert.strictEqual((await baixar('quebrado.docx')).status, 404)
+})
+
+test('link de arquivo para fora também é barrado com a pasta configurada por junção/link', async (t) => {
+  if (!criarLinksDeArquivo()) return t.skip(MSG_SKIP)
+  criarLinksDePasta()
+  const antes = process.env.DOCS_PATH
+  process.env.DOCS_PATH = path.join(h.tmpDir, 'docs_link')
+  try {
+    const r = await baixar('atalho_fora.docx')
+    assert.strictEqual(r.status, 400)
+    assert.ok(!r.text.includes(CONTEUDO_SEGREDO))
   } finally {
     process.env.DOCS_PATH = antes
   }
