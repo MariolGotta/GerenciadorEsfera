@@ -49,7 +49,8 @@ router.put('/:id', authMiddleware, adminOnly, (req, res) => {
   const update = { name, role, active }
   if (password) update.password_hash = bcrypt.hashSync(password, 10)
   db.updateAppUser(id, update)
-  res.json(db.getAppUser(id))
+  const { password_hash, ...user } = db.getAppUser(id) || {}
+  res.json(user)
 })
 
 // POST /api/users/:id/reset-password

@@ -203,7 +203,7 @@ export default function SettingsPage({ addToast, currentUser }) {
                 <input className="input font-mono text-sm" type={showToken ? 'text' : 'password'}
                   value={settings.trello_token}
                   onChange={e => set('trello_token', e.target.value)}
-                  placeholder="Token de autorização" />
+                  placeholder={settings.trello_token_set ? 'Configurado — deixe em branco para manter' : 'Token de autorização'} />
                 <button type="button" className="btn-secondary btn-sm shrink-0"
                   onClick={() => setShowToken(s => !s)}>
                   {showToken ? '🙈' : '👁️'}

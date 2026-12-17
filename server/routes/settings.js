@@ -4,14 +4,21 @@ const fs = require('fs')
 const path = require('path')
 const db = require('../database')
 
+// Chaves secretas (jwt_secret, trello_token, wp_app_password, totp_secret...):
+// o valor nunca sai pela API; só se informa se está configurado (<chave>_set).
+const SEGREDO = /(secret|token|password|hash)/i
+
 // GET /api/settings
 router.get('/', (req, res) => {
   try {
     const settings = db.getAllSettings()
-    // Never expose the raw app_password value — just indicate if it's set
-    const safe = { ...settings }
-    if (safe.wp_app_password) safe.wp_app_password_set = true
-    res.json(settings)
+    const safe = {}
+    for (const [key, value] of Object.entries(settings)) {
+      if (key === 'jwt_secret' || /hash/i.test(key)) continue // nunca saem, nem como indicador
+      if (SEGREDO.test(key)) safe[`${key}_set`] = !!value
+      else safe[key] = value
+    }
+    res.json(safe)
   } catch (err) {
     res.status(500).json({ error: err.message })
   }
@@ -23,6 +30,8 @@ router.put('/', (req, res) => {
   try {
     const data = req.body
     for (const [key, value] of Object.entries(data)) {
+      if (SEGREDO.test(key) && key.endsWith('_set')) continue // indicador devolvido pelo GET
+      if (SEGREDO.test(key) && value === '') continue          // segredo vazio = manter o atual
       if (value !== undefined && value !== null) {
         db.setSetting(key, value)
       }
