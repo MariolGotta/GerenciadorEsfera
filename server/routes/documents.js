@@ -68,10 +68,17 @@ router.post('/generate/:clientId', (req, res) => {
   }
 })
 
+// true se `alvo` está DENTRO de `base` (nunca a própria base). Usa
+// path.relative, que funciona com a pasta na raiz da unidade (ex.: D:), compara a
+// letra da unidade sem diferenciar maiúsculas no Windows e recusa outra unidade.
+function dentroDaPasta(base, alvo, p = path) {
+  const rel = p.relative(base, alvo)
+  return !!rel && !rel.startsWith('..') && !p.isAbsolute(rel)
+}
+
 // GET /api/docs/download/:filename
 router.get('/download/:filename', (req, res) => {
   try {
-    const docsPath = path.resolve(db.getDocsPath())
     // O Express já decodifica o parâmetro uma vez; não decodificar de novo
     const fileName = req.params.filename
     // Só nomes simples, dentro da pasta de documentos
@@ -79,16 +86,29 @@ router.get('/download/:filename', (req, res) => {
         fileName.includes('/') || fileName.includes('\\') || fileName === '.' || fileName === '..') {
       return res.status(400).json({ error: 'Nome de arquivo inválido' })
     }
-    const filePath = path.resolve(docsPath, fileName)
-    if (!filePath.startsWith(docsPath + path.sep)) {
+    const docsPath = path.resolve(db.getDocsPath())
+    if (!fs.existsSync(docsPath)) {
+      return res.status(404).json({ error: 'Arquivo não encontrado' })
+    }
+    // Resolve links simbólicos/junções da pasta e do arquivo antes de comparar
+    const base = fs.realpathSync(docsPath)
+    const filePath = path.resolve(base, fileName)
+    if (!dentroDaPasta(base, filePath)) {
       return res.status(400).json({ error: 'Nome de arquivo inválido' })
     }
 
-    if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
+    if (!fs.existsSync(filePath)) {
+      return res.status(404).json({ error: 'Arquivo não encontrado' })
+    }
+    const real = fs.realpathSync(filePath)
+    if (!dentroDaPasta(base, real)) {
+      return res.status(400).json({ error: 'Nome de arquivo inválido' })
+    }
+    if (!fs.statSync(real).isFile()) {
       return res.status(404).json({ error: 'Arquivo não encontrado' })
     }
 
-    res.download(filePath, fileName)
+    res.download(real, fileName)
   } catch (err) {
     res.status(500).json({ error: err.message })
   }
@@ -103,5 +123,8 @@ router.delete('/:id', (req, res) => {
     res.status(500).json({ error: err.message })
   }
 })
+
+// Exportada para teste da comparação de caminhos (inclusive com path.win32)
+router.dentroDaPasta = dentroDaPasta
 
 module.exports = router
