@@ -38,7 +38,10 @@ app.get('/api/events', (req, res) => {
   try {
     const secret = db.getSetting('jwt_secret')
     if (!secret) return res.status(401).end()
-    jwt.verify(token, secret)
+    const payload = jwt.verify(token, secret)
+    // Usuário tem que existir e estar ativo no banco (não basta o token)
+    const user = db.getAppUser(payload.userId)
+    if (!user || !user.active) return res.status(401).end()
   } catch {
     return res.status(401).end()
   }
