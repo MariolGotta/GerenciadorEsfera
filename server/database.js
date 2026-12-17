@@ -171,6 +171,22 @@ function createTables() {
     );
   `)
 
+  // Migração: login único com o Esfera Obras (depois do CREATE TABLE app_users,
+  // para funcionar também em banco novo). Vazio/NULL = sem acesso ao Esfera Obras.
+  const appUserCols = db.prepare("PRAGMA table_info(app_users)").all().map(c => c.name)
+  if (!appUserCols.includes('obras_login')) db.exec("ALTER TABLE app_users ADD COLUMN obras_login TEXT")
+
+  // Registro de cada ticket do login único emitido para o Esfera Obras
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS obras_sso_log (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER,
+      obras_login TEXT,
+      ip TEXT,
+      criado_em TEXT DEFAULT (datetime('now','localtime'))
+    )
+  `)
+
   // Migração: se não há usuários mas existe app_password_hash, cria admin
   const adminCount = db.prepare("SELECT COUNT(*) as c FROM app_users WHERE role = 'admin'").get().c
   if (adminCount === 0) {
@@ -186,7 +202,7 @@ function createTables() {
 // ─── App Users ───────────────────────────────────────────────────────────────
 
 function listAppUsers() {
-  return db.prepare("SELECT id, name, username, role, active, created_at FROM app_users ORDER BY created_at ASC").all()
+  return db.prepare("SELECT id, name, username, role, active, obras_login, created_at FROM app_users ORDER BY created_at ASC").all()
 }
 
 function getAppUser(id) {
@@ -207,20 +223,21 @@ function countAllUsers() {
 
 function createAppUser(data) {
   const result = db.prepare(`
-    INSERT INTO app_users (name, username, password_hash, role, active)
-    VALUES (@name, @username, @password_hash, @role, @active)
+    INSERT INTO app_users (name, username, password_hash, role, active, obras_login)
+    VALUES (@name, @username, @password_hash, @role, @active, @obras_login)
   `).run({
     name:          data.name,
     username:      data.username,
     password_hash: data.password_hash,
     role:          data.role || 'employee',
-    active:        data.active !== undefined ? data.active : 1
+    active:        data.active !== undefined ? data.active : 1,
+    obras_login:   data.obras_login || null
   })
   return result.lastInsertRowid
 }
 
 function updateAppUser(id, data) {
-  const allowed = ['name', 'username', 'password_hash', 'role', 'active']
+  const allowed = ['name', 'username', 'password_hash', 'role', 'active', 'obras_login']
   const fields  = Object.keys(data).filter(k => allowed.includes(k) && data[k] !== undefined)
   if (!fields.length) return
   const set = fields.map(k => `${k} = @${k}`).join(', ')
@@ -229,6 +246,13 @@ function updateAppUser(id, data) {
 
 function deleteAppUser(id) {
   db.prepare("DELETE FROM app_users WHERE id = ?").run(id)
+}
+
+// ─── Login único (Esfera Obras) ─────────────────────────────────────────────
+
+function insertObrasSsoLog({ user_id, obras_login, ip }) {
+  db.prepare("INSERT INTO obras_sso_log (user_id, obras_login, ip) VALUES (?, ?, ?)")
+    .run(user_id, obras_login, ip || null)
 }
 
 // ─── Clients ────────────────────────────────────────────────────────────────
@@ -512,6 +536,8 @@ module.exports = {
   listAppUsers, getAppUser, getAppUserByUsername,
   countAdminUsers, countAllUsers,
   createAppUser, updateAppUser, deleteAppUser,
+  // login único (Esfera Obras)
+  insertObrasSsoLog,
   // time entries
   listTimeEntries, getTimeEntry, createTimeEntry, updateTimeEntry, deleteTimeEntry,
   getTimeSummary, getClientHoursSummary,
