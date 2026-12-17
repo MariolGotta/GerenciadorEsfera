@@ -62,8 +62,11 @@ router.put('/:id', (req, res) => {
   }
 })
 
-// DELETE /api/clients/:id
+// DELETE /api/clients/:id — somente admin e owner
 router.delete('/:id', (req, res) => {
+  if (!['admin', 'owner'].includes(req.user?.role)) {
+    return res.status(403).json({ error: 'Somente administradores podem excluir clientes.' })
+  }
   try {
     db.deleteClient(Number(req.params.id))
     res.json({ success: true })
