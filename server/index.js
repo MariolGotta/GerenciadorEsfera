@@ -107,31 +107,36 @@ db.initialize()
 // Pass broadcast function to trello poller
 const trello = require('./trello')
 trello.setBroadcast(broadcast)
-startTrelloPoller()
 
-const PORT = process.env.PORT || 3000
-const server = app.listen(PORT, '0.0.0.0', () => {
-  console.log(`\n  Esfera Arquitetura — Sistema de Gestão`)
-  console.log(`  ─────────────────────────────────────────`)
-  console.log(`  Servidor rodando em http://localhost:${PORT}`)
-  console.log(`  Acesso na rede: http://<IP-do-servidor>:${PORT}`)
-  console.log(`  ─────────────────────────────────────────\n`)
-})
+// Só sobe o servidor e o polling do Trello quando executado diretamente
+// (nos testes o app é importado sem iniciar nada disso)
+if (require.main === module) {
+  startTrelloPoller()
 
-server.on('error', (err) => {
-  if (err.code === 'EADDRINUSE') {
-    console.error(`\n  ERRO: A porta ${PORT} já está em uso.`)
-    console.error(`  Feche a janela anterior do servidor e tente novamente.`)
-    console.error(`  Ou altere a porta no arquivo .env (PORT=3001)\n`)
-  } else {
-    console.error('\n  ERRO ao iniciar servidor:', err.message)
-  }
-  process.exit(1)
-})
+  const PORT = process.env.PORT || 3000
+  const server = app.listen(PORT, '0.0.0.0', () => {
+    console.log(`\n  Esfera Arquitetura — Sistema de Gestão`)
+    console.log(`  ─────────────────────────────────────────`)
+    console.log(`  Servidor rodando em http://localhost:${PORT}`)
+    console.log(`  Acesso na rede: http://<IP-do-servidor>:${PORT}`)
+    console.log(`  ─────────────────────────────────────────\n`)
+  })
 
-process.on('SIGINT', () => {
-  stopTrelloPoller()
-  process.exit(0)
-})
+  server.on('error', (err) => {
+    if (err.code === 'EADDRINUSE') {
+      console.error(`\n  ERRO: A porta ${PORT} já está em uso.`)
+      console.error(`  Feche a janela anterior do servidor e tente novamente.`)
+      console.error(`  Ou altere a porta no arquivo .env (PORT=3001)\n`)
+    } else {
+      console.error('\n  ERRO ao iniciar servidor:', err.message)
+    }
+    process.exit(1)
+  })
+
+  process.on('SIGINT', () => {
+    stopTrelloPoller()
+    process.exit(0)
+  })
+}
 
 module.exports = { app, broadcast }
