@@ -139,4 +139,15 @@ if (require.main === module) {
   })
 }
 
+// ─── Tratador final de erros ─────────────────────────────────────────────────
+// Nunca devolve stack trace nem mensagens internas. Erros 4xx do próprio
+// Express (ex.: JSON malformado) mantêm o status.
+// eslint-disable-next-line no-unused-vars
+app.use((err, req, res, next) => {
+  const status = err.status >= 400 && err.status < 500 ? err.status : 500
+  if (status === 500) console.error('[Erro]', err)
+  if (res.headersSent) return res.end()
+  res.status(status).json({ error: status === 500 ? 'Erro interno.' : 'Requisição inválida.' })
+})
+
 module.exports = { app, broadcast }

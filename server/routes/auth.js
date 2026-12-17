@@ -120,7 +120,9 @@ router.post('/setup', (req, res) => {
 // POST /api/auth/login
 router.post('/login', (req, res) => {
   const { username, password, remember } = req.body
-  if (!username || !password) return res.status(400).json({ error: 'Informe usuário e senha.' })
+  if (typeof username !== 'string' || typeof password !== 'string' || !username || !password) {
+    return res.status(400).json({ error: 'Informe usuário e senha.' })
+  }
 
   const k = chaves('login', req, username)
   if (estaBloqueado(res, k)) return
@@ -210,6 +212,11 @@ router.delete('/remove-totp', authMiddleware, adminOuOwner, (req, res) => {
 // POST /api/auth/recover — recupera senha do admin via TOTP
 router.post('/recover', (req, res) => {
   const { username, totpCode, newPassword } = req.body
+  if (typeof username !== 'string' || !username ||
+      typeof totpCode !== 'string' || !totpCode.trim() ||
+      typeof newPassword !== 'string' || !newPassword) {
+    return res.status(400).json({ error: 'Informe usuário, código do Google Authenticator e nova senha.' })
+  }
   const totpSecret = db.getSetting('totp_secret')
   if (!totpSecret) return res.status(400).json({ error: 'Recuperação via Google Authenticator não configurada.' })
 
