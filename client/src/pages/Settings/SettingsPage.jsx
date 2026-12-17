@@ -13,7 +13,9 @@ export default function SettingsPage({ addToast, currentUser }) {
     wp_app_password: '',
     wp_admin_user: '',
     db_path: '',
-    docs_path: ''
+    docs_path: '',
+    obras_url: '',
+    obras_sso_secret: ''
   })
   const [wpUser, setWpUser] = useState('')
   const [wpPass, setWpPass] = useState('')
@@ -23,11 +25,12 @@ export default function SettingsPage({ addToast, currentUser }) {
   const [testing, setTesting] = useState('')
   const [showWpPass, setShowWpPass] = useState(false)
   const [showToken, setShowToken] = useState(false)
+  const [showObrasSecret, setShowObrasSecret] = useState(false)
 
   useEffect(() => {
     if (!isAdmin) return
     api.get('/settings').then(r => {
-      setSettings(s => ({ ...s, ...r.data, wp_app_password: '' }))
+      setSettings(s => ({ ...s, ...r.data, wp_app_password: '', obras_sso_secret: '' }))
     }).catch(() => {})
     api.get('/settings/paths').then(r => setPaths(r.data)).catch(() => {})
   }, [isAdmin])
@@ -40,6 +43,7 @@ export default function SettingsPage({ addToast, currentUser }) {
       if (!payload.db_path) delete payload.db_path
       if (!payload.docs_path) delete payload.docs_path
       await api.put('/settings', payload)
+      if (payload.obras_sso_secret) setSettings(s => ({ ...s, obras_sso_secret: '', obras_sso_secret_set: true }))
       addToast('Configurações salvas!', 'success')
     } catch (e) { addToast(e.message, 'error') }
     finally { setSaving(false) }
@@ -326,6 +330,37 @@ export default function SettingsPage({ addToast, currentUser }) {
                 ✓ Credenciais salvas. Clique em "Salvar Configurações" para confirmar.
               </p>
             )}
+          </div>
+        </div>}
+
+        {/* Esfera Obras (login único) — apenas owner */}
+        {isOwner && <div className="card">
+          <div className="card-header">
+            <h2 className="font-semibold text-gray-700">🏗️ Esfera Obras</h2>
+          </div>
+          <div className="card-body space-y-4">
+            <div>
+              <label className="label">Endereço do Esfera Obras</label>
+              <input className="input font-mono text-sm" value={settings.obras_url || ''}
+                onChange={e => set('obras_url', e.target.value)}
+                placeholder="Ex: http://servidor:8765" />
+            </div>
+            <div>
+              <label className="label">Segredo do login único</label>
+              <div className="flex gap-2">
+                <input className="input font-mono text-sm" type={showObrasSecret ? 'text' : 'password'}
+                  value={settings.obras_sso_secret}
+                  onChange={e => set('obras_sso_secret', e.target.value)}
+                  placeholder={settings.obras_sso_secret_set ? 'Configurado — deixe em branco para manter' : 'Mínimo 32 caracteres (o mesmo do Esfera Obras)'} />
+                <button type="button" className="btn-secondary btn-sm shrink-0"
+                  onClick={() => setShowObrasSecret(s => !s)}>
+                  {showObrasSecret ? '🙈' : '👁️'}
+                </button>
+              </div>
+              <p className="text-xs text-gray-400 mt-1">
+                Veja como gerar e configurar em docs/login-unico.md.
+              </p>
+            </div>
           </div>
         </div>}
 

@@ -99,7 +99,7 @@ export default function App() {
 
   return (
     <div className="flex h-screen overflow-hidden bg-gray-50">
-      <Sidebar unreadEvents={unreadEvents} onLogout={handleLogout} currentUser={currentUser} />
+      <Sidebar unreadEvents={unreadEvents} onLogout={handleLogout} currentUser={currentUser} addToast={addToast} />
 
       <main className="flex-1 overflow-auto">
         <Routes>

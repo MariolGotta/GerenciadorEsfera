@@ -1,4 +1,6 @@
+import { useState, useEffect } from 'react'
 import { NavLink } from 'react-router-dom'
+import api from '../api'
 
 const baseNav = [
   { to: '/clientes',      icon: '👥', label: 'Clientes' },
@@ -19,10 +21,46 @@ const employeeNav = [
 
 const ROLE_LABEL = { owner: 'Owner', admin: 'Admin', employee: 'Funcionário' }
 
-export default function Sidebar({ unreadEvents = 0, onLogout, currentUser }) {
+// Login único: abre o Esfera Obras numa nova aba, já logado. O ticket vai por
+// formulário POST (campo "ticket"), nunca na URL, para não ficar no histórico.
+async function abrirObras(addToast) {
+  // A aba é aberta já no clique, senão o navegador bloqueia como pop-up
+  const aba = window.open('', '_blank')
+  if (!aba) { addToast?.('O navegador bloqueou a nova aba. Permita pop-ups para este endereço.', 'error'); return }
+  try {
+    aba.opener = null
+    aba.document.title = 'Abrindo o Esfera Obras…'
+    aba.document.body.textContent = 'Abrindo o Esfera Obras…'
+    const { data } = await api.post('/obras/ticket')
+    const form = aba.document.createElement('form')
+    form.method = 'POST'
+    form.action = data.url
+    const campo = aba.document.createElement('input')
+    campo.type = 'hidden'
+    campo.name = 'ticket'
+    campo.value = data.ticket
+    form.appendChild(campo)
+    aba.document.body.appendChild(form)
+    form.submit()
+  } catch (e) {
+    try { aba.close() } catch (_) {}
+    addToast?.(`Esfera Obras: ${e.message}`, 'error')
+  }
+}
+
+export default function Sidebar({ unreadEvents = 0, onLogout, currentUser, addToast }) {
   const role = currentUser?.role
   const extraNav = (role === 'admin' || role === 'owner') ? adminNav : employeeNav
   const nav = [...baseNav, ...extraNav]
+
+  // Item "Obras" só aparece quando o servidor diz que o login único está liberado
+  const [obrasHabilitado, setObrasHabilitado] = useState(false)
+  useEffect(() => {
+    if (!currentUser) { setObrasHabilitado(false); return }
+    api.get('/obras/status')
+      .then(r => setObrasHabilitado(!!r.data?.habilitado))
+      .catch(() => setObrasHabilitado(false))
+  }, [currentUser])
 
   return (
     <aside className="w-56 bg-esfera-900 text-white flex flex-col shrink-0 h-screen">
@@ -55,6 +93,13 @@ export default function Sidebar({ unreadEvents = 0, onLogout, currentUser }) {
             )}
           </NavLink>
         ))}
+        {obrasHabilitado && (
+          <button type="button" onClick={() => abrirObras(addToast)}
+            className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all text-esfera-300 hover:bg-esfera-800 hover:text-white text-left">
+            <span className="text-base leading-none">🏗️</span>
+            <span className="flex-1">Obras</span>
+          </button>
+        )}
       </nav>
 
       {/* Footer */}

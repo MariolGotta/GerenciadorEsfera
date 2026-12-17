@@ -6,6 +6,7 @@ const ROLE_LABEL = { owner: 'Owner', admin: 'Administrador', employee: 'Funcion�
 const ROLE_BADGE = { owner: 'badge-purple', admin: 'badge-blue', employee: 'badge-gray' }
 
 export default function UsersPage({ addToast, currentUser }) {
+  const podeEditarObras = currentUser?.role === 'admin' || currentUser?.role === 'owner'
   const [users, setUsers]       = useState([])
   const [loading, setLoading]   = useState(false)
   const [modal, setModal]       = useState(null)     // 'new' | 'edit' | 'password'
@@ -13,7 +14,7 @@ export default function UsersPage({ addToast, currentUser }) {
   const [tempPass, setTempPass] = useState('')       // senha temporária gerada
 
   // Form state
-  const [form, setForm] = useState({ name: '', username: '', role: 'employee' })
+  const [form, setForm] = useState({ name: '', username: '', role: 'employee', obras_login: '' })
   const [newPassword, setNewPassword] = useState('')
   const [showNewPass, setShowNewPass] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -36,14 +37,14 @@ export default function UsersPage({ addToast, currentUser }) {
   useEffect(() => { load() }, [])
 
   function openNew() {
-    setForm({ name: '', username: '', role: 'employee' })
+    setForm({ name: '', username: '', role: 'employee', obras_login: '' })
     setTempPass('')
     setModal('new')
   }
 
   function openEdit(user) {
     setSelected(user)
-    setForm({ name: user.name, username: user.username, role: user.role })
+    setForm({ name: user.name, username: user.username, role: user.role, obras_login: user.obras_login || '' })
     setNewPassword('')
     setShowNewPass(false)
     setModal('edit')
@@ -53,7 +54,9 @@ export default function UsersPage({ addToast, currentUser }) {
     if (!form.name || !form.username) { addToast('Preencha nome e usuário.', 'error'); return }
     setSaving(true)
     try {
-      const r = await api.post('/users', form)
+      const payload = { name: form.name, username: form.username, role: form.role }
+      if (podeEditarObras) payload.obras_login = form.obras_login.trim()
+      const r = await api.post('/users', payload)
       setTempPass(r.data.tempPassword)
       setSelected(r.data)
       setModal('password')
@@ -69,6 +72,7 @@ export default function UsersPage({ addToast, currentUser }) {
     setSaving(true)
     try {
       const payload = { name: form.name, role: form.role }
+      if (podeEditarObras) payload.obras_login = form.obras_login.trim()
       if (newPassword) payload.password = newPassword
       await api.put(`/users/${selected.id}`, payload)
       addToast('Usuário atualizado!', 'success')
@@ -205,6 +209,15 @@ export default function UsersPage({ addToast, currentUser }) {
               <option value="owner">Owner</option>
             </select>
           </div>
+          {podeEditarObras && (
+            <div>
+              <label className="label">Login no Esfera Obras (vazio = sem acesso)</label>
+              <input className="input font-mono" value={form.obras_login} maxLength={64}
+                onChange={e => setForm(f => ({ ...f, obras_login: e.target.value }))}
+                placeholder="Login do usuário no Esfera Obras" autoCapitalize="none" />
+              <p className="text-xs text-gray-400 mt-1">Libera o botão "Obras" do menu para este usuário. O usuário tem que existir e estar ativo no Esfera Obras.</p>
+            </div>
+          )}
           <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-3">
             Uma senha temporária será gerada automaticamente. Anote e repasse ao funcionário.
           </p>
@@ -265,6 +278,15 @@ export default function UsersPage({ addToast, currentUser }) {
               <option value="owner">Owner</option>
             </select>
           </div>
+          {podeEditarObras && (
+            <div>
+              <label className="label">Login no Esfera Obras (vazio = sem acesso)</label>
+              <input className="input font-mono" value={form.obras_login} maxLength={64}
+                onChange={e => setForm(f => ({ ...f, obras_login: e.target.value }))}
+                placeholder="Login do usuário no Esfera Obras" autoCapitalize="none" />
+              <p className="text-xs text-gray-400 mt-1">Libera o botão "Obras" do menu para este usuário. O usuário tem que existir e estar ativo no Esfera Obras.</p>
+            </div>
+          )}
 
           {/* Alterar senha */}
           <div className="border-t pt-4">
