@@ -60,15 +60,45 @@ O usuário tem que **já existir e estar ativo no Esfera Obras**. Para cada pess
 2. No Gerenciador, como administrador: **Usuários** → **Editar** a pessoa → campo **"Login no Esfera Obras (vazio = sem
    acesso)"** → escreva o login de lá **exatamente igual** → **Salvar**.
 
+O login é comparado **letra por letra** (maiúsculas, acentos e pontos contam). O Gerenciador não muda nada do que
+você digitar, mas recusa espaço no começo ou no fim e caracteres invisíveis. Se aparecer o aviso de acentos "em
+formato não padronizado", apague o login e digite de novo à mão, sem colar.
+
+Um administrador não pode mudar o **próprio** login no Esfera Obras: peça a outro administrador ou ao owner. O owner
+pode mudar o dele.
+
 Para tirar o acesso, apague esse campo e salve, ou desative a pessoa no Esfera Obras.
+
+> **Atenção ao desativar alguém.** Desativar a pessoa (ou apagar o login dela) no Gerenciador tira o botão **Obras**,
+> mas **não derruba uma sessão que ela já tenha aberta no Esfera Obras**. Quando alguém sair da empresa ou perder o
+> acesso, **desative a pessoa também no Esfera Obras**.
+
+## Quem pode o quê (importante)
+
+- **Quem edita o "Login no Esfera Obras" pode entrar em qualquer conta do Esfera Obras**, inclusive na de um
+  administrador de lá: basta escrever o login dessa conta no próprio cadastro de outra pessoa (ou pedir a um colega
+  que escreva no seu). Por isso, **trate todo administrador do Gerenciador como administrador do Esfera Obras**. Dê o
+  papel de administrador no Gerenciador só a quem você também daria esse acesso no Esfera Obras.
+- **Na rede interna o ticket viaja sem criptografia** (o sistema usa `http://`, sem HTTPS). Alguém que esteja
+  "escutando" a rede poderia copiar um ticket. O risco é pequeno: o ticket vale só **60 segundos** e só **uma vez**,
+  e o navegador usa na hora. Se um dia os dois sistemas passarem a usar `https://`, use nos dois.
+- Cada pessoa pode pedir no máximo **10 aberturas do Esfera Obras por minuto**. Passando disso, aparece "Muitos
+  pedidos de acesso ao Esfera Obras. Aguarde um minuto e tente de novo."
 
 ## Como conferir
 
 1. Peça para a pessoa liberada **recarregar a página** do Gerenciador (F5). O item **Obras** aparece no menu.
 2. Ela clica em **Obras**. Abre uma aba nova e o Esfera Obras entra direto, já logado com o usuário dela.
 3. Uma pessoa **sem** login preenchido não vê o item **Obras**.
-4. Registro: cada clique fica gravado no banco do Gerenciador, na tabela `obras_sso_log` (quem, qual login, data e
-   hora, IP do computador). No Esfera Obras, cada entrada aceita ou recusada fica no log do aplicativo.
+4. Registros (no banco do Gerenciador, `esfera.db`):
+
+   | Tabela | O que guarda | Quanto tempo |
+   |---|---|---|
+   | `obras_sso_log` | Cada clique em **Obras**: quem (`user_id`), qual login do Esfera Obras, data e hora, IP do computador | Linhas com mais de **180 dias** são apagadas quando o Gerenciador é iniciado |
+   | `obras_login_log` | Cada **troca** do "Login no Esfera Obras": de quem (`alvo_id`), quem trocou (`por_id`), valor antes, valor depois, data e hora. Também registra quando o usuário já é criado com login | Não é apagada |
+
+   Os números `user_id`, `alvo_id` e `por_id` são o código do usuário no Gerenciador. O ticket e o segredo nunca vão
+   para essas tabelas. No Esfera Obras, cada entrada aceita ou recusada fica no log do aplicativo.
 
 ## Se der erro
 
@@ -80,11 +110,17 @@ Para tirar o acesso, apague esse campo e salve, ou desative a pessoa no Esfera O
 | "Seu usuário não tem acesso ao Esfera Obras" | O campo "Login no Esfera Obras" da pessoa está vazio. Um administrador precisa preencher. |
 | A aba abre, mas aparece "Seu usuário não está liberado no Esfera Obras" | O login escrito no Gerenciador não existe no Esfera Obras, está diferente (maiúsculas, pontos) ou o usuário está inativo lá. |
 | A aba abre com erro de ticket ou pede senha | Os segredos estão diferentes nos dois lados, ou o relógio de um dos servidores está errado (o ticket vale 60 s). Cole o segredo de novo nos dois lados e reinicie o Esfera Obras. |
+| "Muitos pedidos de acesso ao Esfera Obras" | A pessoa clicou mais de 10 vezes em um minuto. Espere um minuto. |
+| "Peça a outro administrador para alterar seu login no Esfera Obras" | Um administrador não muda o próprio login. Peça a outro administrador ou ao owner. |
+| "Endereço do Esfera Obras inválido" ao salvar | Escreva só `http://` (ou `https://`), o nome ou IP do servidor e a porta, por exemplo `http://servidor:8765`, sem espaços, sem `?` e sem `#`. |
+| "Segredo do login único inválido" ao salvar | Gere o segredo com o comando do passo 1 e cole sem aspas e sem espaços. |
+| "O segredo do login único está definido no servidor" ao salvar | O segredo já está na variável `OBRAS_SSO_SECRET`. Deixe o campo em branco; para trocar, mude o `.env` e reinicie. |
 | A aba não abre página nenhuma | O endereço do Esfera Obras está errado ou ele está desligado. Teste o endereço direto no navegador. |
 
 **Suspeita de vazamento do segredo:** gere um novo (passo 1) e troque nos dois lados. Os tickets antigos deixam de
 valer na hora.
 
 **Desligar o login único:** apague o segredo do `.env` do Esfera Obras e reinicie, e limpe o endereço em
-Configurações do Gerenciador. O botão some e o Esfera Obras deixa de aceitar tickets. O login normal com senha
+Configurações do Gerenciador (se usou a variável `OBRAS_SSO_SECRET`, apague-a também do `.env` do Gerenciador e
+reinicie). O botão some e o Esfera Obras deixa de aceitar tickets. O login normal com senha
 continua funcionando.
