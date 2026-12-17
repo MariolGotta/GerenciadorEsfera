@@ -10,9 +10,12 @@ const authMiddleware = require('../middleware/auth')
 const router = express.Router()
 
 // ── Limite de tentativas (em memória) ─────────────────────────────────────────
-// Por usuário: 5 falhas em 15 min bloqueiam por 15 min.
-// Por IP: 20 falhas em 15 min bloqueiam o IP por 15 min (maior que o do
-// usuário para um usuário errando não travar os colegas do mesmo IP).
+// Por usuário+IP: 5 falhas em 15 min bloqueiam aquele usuário vindo daquele IP
+// por 15 min (outra máquina não consegue travar o usuário com só 5 falhas).
+// Por usuário (de qualquer IP): 30 falhas em 15 min bloqueiam o usuário por
+// 15 min (contra ataque distribuído).
+// Por IP: 20 falhas em 15 min bloqueiam o IP por 15 min.
+// O nome de usuário é usado exatamente como enviado (a busca no banco é exata).
 // O bloqueio tem prazo fixo: tentativas durante o bloqueio não o prolongam.
 // Login e recuperação (/recover) têm contadores separados.
 // /recover tem ainda um contador GLOBAL (o segredo TOTP é um só para o sistema,
@@ -22,8 +25,9 @@ const JANELA_MS       = 15 * 60 * 1000
 const BLOQUEIO_MS     = 15 * 60 * 1000
 const MAX_FALHAS_USER = 5
 const MAX_FALHAS_IP   = 20
+const MAX_FALHAS_USER_GLOBAL = 30
 const MAX_FALHAS_RECOVER_GLOBAL = 10
-const LIMITES = { user: MAX_FALHAS_USER, ip: MAX_FALHAS_IP, global: MAX_FALHAS_RECOVER_GLOBAL }
+const LIMITES = { user: MAX_FALHAS_USER, userG: MAX_FALHAS_USER_GLOBAL, ip: MAX_FALHAS_IP, global: MAX_FALHAS_RECOVER_GLOBAL }
 const tentativas = new Map() // chave -> { falhas: [timestamps], bloqueadoAte }
 let relogio = () => Date.now()
 
@@ -55,9 +59,11 @@ function registrarFalha(chave, max) {
 }
 
 function chaves(tipo, req, username) {
+  const nome = String(username || '')
   return {
-    user: `${tipo}:u:${String(username || '').toLowerCase()}`,
-    ip:   `${tipo}:ip:${req.ip}`
+    user:  `${tipo}:u:${nome}|${req.ip}`, // usuário + IP (principal)
+    userG: `${tipo}:ug:${nome}`,          // usuário de qualquer IP
+    ip:    `${tipo}:ip:${req.ip}`
   }
 }
 
@@ -123,7 +129,7 @@ router.post('/login', (req, res) => {
   if (!user || !user.active) { falhou(k); return res.status(401).json({ error: 'Usuário não encontrado ou inativo.' }) }
   if (!bcrypt.compareSync(password, user.password_hash)) { falhou(k); return res.status(401).json({ error: 'Senha incorreta.' }) }
 
-  tentativas.delete(k.user) // sucesso zera o contador do usuário
+  tentativas.delete(k.user) // sucesso zera o contador usuário+IP (o global por usuário não)
   const token = makeToken(user, remember)
   res.json({ token, user: { id: user.id, name: user.name, username: user.username, role: user.role } })
 })
