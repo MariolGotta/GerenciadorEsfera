@@ -32,6 +32,7 @@ function initialize() {
   db.pragma('journal_mode = WAL')
   db.pragma('foreign_keys = ON')
   createTables()
+  limparObrasSsoLog()
 
   // Ensure docs folder exists
   const docsPath = getDocsPath()
@@ -265,6 +266,11 @@ function deleteAppUser(id) {
 function insertObrasSsoLog({ user_id, obras_login, ip }) {
   db.prepare("INSERT INTO obras_sso_log (user_id, obras_login, ip) VALUES (?, ?, ?)")
     .run(user_id, obras_login, ip || null)
+}
+
+// Apaga registros de tickets com mais de 180 dias (roda na inicialização)
+function limparObrasSsoLog(dias = 180) {
+  db.prepare("DELETE FROM obras_sso_log WHERE criado_em < datetime('now','localtime', ?)").run(`-${dias} days`)
 }
 
 function insertObrasLoginLog({ alvo_id, por_id, antes, depois }) {
@@ -554,7 +560,7 @@ module.exports = {
   countAdminUsers, countAllUsers,
   createAppUser, updateAppUser, deleteAppUser,
   // login único (Esfera Obras)
-  insertObrasSsoLog, insertObrasLoginLog,
+  insertObrasSsoLog, insertObrasLoginLog, limparObrasSsoLog,
   // time entries
   listTimeEntries, getTimeEntry, createTimeEntry, updateTimeEntry, deleteTimeEntry,
   getTimeSummary, getClientHoursSummary,

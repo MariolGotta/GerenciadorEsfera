@@ -107,3 +107,18 @@ test('rodada 2: banco existente ganha obras_login_log (idempotente)', () => {
   try { db.initialize() } finally { console.log = origLog3 }
   assert.strictEqual(db.getDb().prepare('SELECT COUNT(*) c FROM obras_login_log').get().c, 1)
 })
+
+test('rodada 2: na inicialização, linhas de obras_sso_log com mais de 180 dias são apagadas', () => {
+  const d = db.getDb()
+  d.prepare('DELETE FROM obras_sso_log').run()
+  const ins = d.prepare("INSERT INTO obras_sso_log (user_id, obras_login, ip, criado_em) VALUES (?, ?, ?, datetime('now','localtime', ?))")
+  ins.run(1, 'velho', '127.0.0.1', '-181 days')
+  ins.run(1, 'velho2', '127.0.0.1', '-400 days')
+  ins.run(1, 'recente', '127.0.0.1', '-179 days')
+  ins.run(1, 'hoje', '127.0.0.1', '-0 days')
+  const origLog4 = console.log
+  console.log = () => {}
+  try { db.initialize() } finally { console.log = origLog4 }
+  const sobra = db.getDb().prepare('SELECT obras_login FROM obras_sso_log ORDER BY id').all().map(r => r.obras_login)
+  assert.deepStrictEqual(sobra, ['recente', 'hoje'])
+})

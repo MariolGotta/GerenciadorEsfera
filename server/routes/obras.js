@@ -11,6 +11,32 @@ const router = express.Router()
 const SEGREDO_MINIMO = 32
 const VALIDADE_S     = 60
 
+// Limite de tickets por usuário (em memória; reiniciar o serviço zera)
+const LIMITE_TICKETS = 10
+const JANELA_MS      = 60 * 1000
+const MAX_MAPA       = 10000
+let relogio = () => Date.now()
+const pedidos = new Map() // userId -> [instantes dos tickets emitidos na janela]
+
+// Registra um pedido. Devolve false se pode emitir, ou os segundos de espera.
+function excedeu(userId) {
+  const agora = relogio()
+  const lista = (pedidos.get(userId) || []).filter(t => agora - t < JANELA_MS)
+  if (lista.length >= LIMITE_TICKETS) {
+    pedidos.set(userId, lista)
+    return Math.max(1, Math.ceil((lista[0] + JANELA_MS - agora) / 1000))
+  }
+  lista.push(agora)
+  pedidos.delete(userId) // reinsere no fim (o mais recente)
+  pedidos.set(userId, lista)
+  if (pedidos.size > MAX_MAPA) {
+    for (const [k, l] of pedidos) if (!l.some(t => agora - t < JANELA_MS)) pedidos.delete(k)
+    // ainda cheio: descarta os mais antigos
+    for (const k of pedidos.keys()) { if (pedidos.size <= MAX_MAPA) break; pedidos.delete(k) }
+  }
+  return false
+}
+
 // Endereço do Esfera Obras (http/https), sem barra no fim; null se inválido.
 function obrasUrl() {
   const bruto = String(db.getSetting('obras_url') || '').trim().replace(/\/+$/, '')
@@ -49,6 +75,11 @@ router.get('/status', (req, res) => {
 router.post('/ticket', (req, res) => {
   const v = verificar(req)
   if (v.erro) return res.status(403).json({ error: v.erro })
+  const espera = excedeu(v.user.id)
+  if (espera) {
+    res.set('Retry-After', String(espera))
+    return res.status(429).json({ error: 'Muitos pedidos de acesso ao Esfera Obras. Aguarde um minuto e tente de novo.' })
+  }
 
   const iat = Math.floor(Date.now() / 1000)
   const ticket = jwt.sign({
@@ -67,5 +98,9 @@ router.post('/ticket', (req, res) => {
   res.set('Cache-Control', 'no-store')
   res.json({ url: `${v.url}/sso`, ticket })
 })
+
+// Para os testes
+router.definirRelogio = (fn) => { relogio = fn }
+router.limiteTicket = { excedeu, tamanho: () => pedidos.size, MAX_MAPA }
 
 module.exports = router
