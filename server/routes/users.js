@@ -11,6 +11,18 @@ function adminOnly(req, res, next) {
   next()
 }
 
+// Login no Esfera Obras (login único). undefined = não mexer; vazio/null = sem acesso (NULL).
+// Devolve { valor } ou { erro }.
+function validarObrasLogin(v) {
+  if (v === undefined) return { valor: undefined }
+  if (v === null || v === '') return { valor: null }
+  if (typeof v !== 'string') return { erro: 'Login no Esfera Obras deve ser um texto.' }
+  if (v.trim() !== v) return { erro: 'Login no Esfera Obras não pode ter espaços no início ou no fim.' }
+  if (v.length > 64) return { erro: 'Login no Esfera Obras deve ter no máximo 64 caracteres.' }
+  if (/[\u0000-\u001f\u007f-\u009f]/.test(v)) return { erro: 'Login no Esfera Obras tem caracteres inválidos.' }
+  return { valor: v }
+}
+
 // GET /api/users
 router.get('/', authMiddleware, adminOnly, (req, res) => {
   res.json(db.listAppUsers())
@@ -20,6 +32,8 @@ router.get('/', authMiddleware, adminOnly, (req, res) => {
 router.post('/', authMiddleware, adminOnly, (req, res) => {
   const { name, username, role } = req.body
   if (!name || !username) return res.status(400).json({ error: 'Nome e usuário são obrigatórios.' })
+  const obras = validarObrasLogin(req.body.obras_login)
+  if (obras.erro) return res.status(400).json({ error: obras.erro })
   if (username.length < 3) return res.status(400).json({ error: 'Usuário deve ter pelo menos 3 caracteres.' })
 
   if (db.getAppUserByUsername(username)) {
@@ -29,7 +43,7 @@ router.post('/', authMiddleware, adminOnly, (req, res) => {
   // Gera senha temporária
   const tempPassword = crypto.randomBytes(4).toString('hex')
   const hash = bcrypt.hashSync(tempPassword, 10)
-  const id   = db.createAppUser({ name, username, password_hash: hash, role: role || 'employee', active: 1 })
+  const id   = db.createAppUser({ name, username, password_hash: hash, role: role || 'employee', active: 1, obras_login: obras.valor })
   const user = db.getAppUser(id)
 
   res.status(201).json({
@@ -38,6 +52,7 @@ router.post('/', authMiddleware, adminOnly, (req, res) => {
     username:     user.username,
     role:         user.role,
     active:       user.active,
+    obras_login:  user.obras_login,
     tempPassword
   })
 })
@@ -46,7 +61,9 @@ router.post('/', authMiddleware, adminOnly, (req, res) => {
 router.put('/:id', authMiddleware, adminOnly, (req, res) => {
   const id = Number(req.params.id)
   const { name, role, active, password } = req.body
-  const update = { name, role, active }
+  const obras = validarObrasLogin(req.body.obras_login)
+  if (obras.erro) return res.status(400).json({ error: obras.erro })
+  const update = { name, role, active, obras_login: obras.valor }
   if (password) update.password_hash = bcrypt.hashSync(password, 10)
   db.updateAppUser(id, update)
   const { password_hash, ...user } = db.getAppUser(id) || {}
