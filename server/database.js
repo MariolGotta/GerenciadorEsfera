@@ -187,6 +187,18 @@ function createTables() {
     )
   `)
 
+  // Registro de cada troca de obras_login (quem mudou, de quem, valor antigo e novo)
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS obras_login_log (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      alvo_id INTEGER,
+      por_id INTEGER,
+      antes TEXT,
+      depois TEXT,
+      criado_em TEXT DEFAULT (datetime('now','localtime'))
+    )
+  `)
+
   // Migração: se não há usuários mas existe app_password_hash, cria admin
   const adminCount = db.prepare("SELECT COUNT(*) as c FROM app_users WHERE role = 'admin'").get().c
   if (adminCount === 0) {
@@ -253,6 +265,11 @@ function deleteAppUser(id) {
 function insertObrasSsoLog({ user_id, obras_login, ip }) {
   db.prepare("INSERT INTO obras_sso_log (user_id, obras_login, ip) VALUES (?, ?, ?)")
     .run(user_id, obras_login, ip || null)
+}
+
+function insertObrasLoginLog({ alvo_id, por_id, antes, depois }) {
+  db.prepare("INSERT INTO obras_login_log (alvo_id, por_id, antes, depois) VALUES (?, ?, ?, ?)")
+    .run(alvo_id, por_id, antes ?? null, depois ?? null)
 }
 
 // ─── Clients ────────────────────────────────────────────────────────────────
@@ -537,7 +554,7 @@ module.exports = {
   countAdminUsers, countAllUsers,
   createAppUser, updateAppUser, deleteAppUser,
   // login único (Esfera Obras)
-  insertObrasSsoLog,
+  insertObrasSsoLog, insertObrasLoginLog,
   // time entries
   listTimeEntries, getTimeEntry, createTimeEntry, updateTimeEntry, deleteTimeEntry,
   getTimeSummary, getClientHoursSummary,

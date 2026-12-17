@@ -43,7 +43,11 @@ router.post('/', authMiddleware, adminOnly, (req, res) => {
   // Gera senha temporária
   const tempPassword = crypto.randomBytes(4).toString('hex')
   const hash = bcrypt.hashSync(tempPassword, 10)
-  const id   = db.createAppUser({ name, username, password_hash: hash, role: role || 'employee', active: 1, obras_login: obras.valor })
+  const id = db.getDb().transaction(() => {
+    const novoId = db.createAppUser({ name, username, password_hash: hash, role: role || 'employee', active: 1, obras_login: obras.valor })
+    if (obras.valor) db.insertObrasLoginLog({ alvo_id: novoId, por_id: req.user.userId, antes: null, depois: obras.valor })
+    return novoId
+  })()
   const user = db.getAppUser(id)
 
   res.status(201).json({
@@ -63,9 +67,19 @@ router.put('/:id', authMiddleware, adminOnly, (req, res) => {
   const { name, role, active, password } = req.body
   const obras = validarObrasLogin(req.body.obras_login)
   if (obras.erro) return res.status(400).json({ error: obras.erro })
+  const antes = db.getAppUser(id)
+  const obrasAntes = antes ? (antes.obras_login ?? null) : null
+  const mudaObras = !!antes && obras.valor !== undefined && obras.valor !== obrasAntes
+  // Admin que não é owner não altera o próprio login no Esfera Obras
+  if (mudaObras && id === req.user.userId && req.user.role !== 'owner') {
+    return res.status(403).json({ error: 'Peça a outro administrador para alterar seu login no Esfera Obras.' })
+  }
   const update = { name, role, active, obras_login: obras.valor }
   if (password) update.password_hash = bcrypt.hashSync(password, 10)
-  db.updateAppUser(id, update)
+  db.getDb().transaction(() => {
+    db.updateAppUser(id, update)
+    if (mudaObras) db.insertObrasLoginLog({ alvo_id: id, por_id: req.user.userId, antes: obrasAntes, depois: obras.valor })
+  })()
   const { password_hash, ...user } = db.getAppUser(id) || {}
   res.json(user)
 })

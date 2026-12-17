@@ -98,3 +98,12 @@ test('obras_login pode ser gravado e apagado (NULL) pelas funções do banco', (
   db.updateAppUser(id, { name: 'Novo 2' }) // não mexe no obras_login
   assert.strictEqual(db.getAppUser(id).obras_login, 'outro')
 })
+
+test('rodada 2: banco existente ganha obras_login_log (idempotente)', () => {
+  assert.deepStrictEqual(colunas('obras_login_log'), ['id', 'alvo_id', 'por_id', 'antes', 'depois', 'criado_em'])
+  db.insertObrasLoginLog({ alvo_id: 1, por_id: 2, antes: null, depois: 'x' })
+  const origLog3 = console.log
+  console.log = () => {}
+  try { db.initialize() } finally { console.log = origLog3 }
+  assert.strictEqual(db.getDb().prepare('SELECT COUNT(*) c FROM obras_login_log').get().c, 1)
+})
