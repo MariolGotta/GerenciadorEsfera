@@ -8,6 +8,33 @@ const db = require('../database')
 // o valor nunca sai pela API; só se informa se está configurado (<chave>_set).
 const SEGREDO = /(secret|token|password|hash)/i
 
+// Login único com o Esfera Obras: valida obras_url (normaliza, sem barra no fim)
+// e obras_sso_secret antes de gravar qualquer coisa. Devolve a mensagem de erro ou null.
+const SSO_SEGREDO_MINIMO = 32
+function validarObras(data) {
+  if (data.obras_url !== undefined && data.obras_url !== null) {
+    const erroUrl = 'Endereço do Esfera Obras inválido: use http:// ou https:// (ex.: http://servidor:8765).'
+    if (typeof data.obras_url !== 'string') return erroUrl
+    const url = data.obras_url.trim().replace(/\/+$/, '')
+    if (url) {
+      let u
+      try { u = new URL(url) } catch { return erroUrl }
+      if (u.protocol !== 'http:' && u.protocol !== 'https:') return erroUrl
+      if (!u.hostname || u.username || u.password || u.search || u.hash) return erroUrl
+    }
+    data.obras_url = url
+  }
+  const s = data.obras_sso_secret
+  if (s !== undefined && s !== null && s !== '') {
+    if (typeof s !== 'string' || s.length < SSO_SEGREDO_MINIMO) {
+      return `Segredo do login único do Esfera Obras deve ter pelo menos ${SSO_SEGREDO_MINIMO} caracteres.`
+    }
+    if (s.trim() !== s) return 'Segredo do login único do Esfera Obras não pode ter espaços no início ou no fim.'
+    if (s === db.getSetting('jwt_secret')) return 'Segredo do login único do Esfera Obras deve ser diferente do segredo interno do sistema.'
+  }
+  return null
+}
+
 // GET /api/settings
 router.get('/', (req, res) => {
   try {
@@ -29,6 +56,8 @@ router.put('/', (req, res) => {
   if (req.user?.role !== 'owner') return res.status(403).json({ error: 'Acesso restrito ao Owner.' })
   try {
     const data = req.body
+    const erroObras = validarObras(data)
+    if (erroObras) return res.status(400).json({ error: erroObras })
     for (const [key, value] of Object.entries(data)) {
       if (SEGREDO.test(key) && key.endsWith('_set')) continue // indicador devolvido pelo GET
       if (SEGREDO.test(key) && value === '') continue          // segredo vazio = manter o atual
