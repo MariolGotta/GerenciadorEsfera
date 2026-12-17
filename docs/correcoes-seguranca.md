@@ -14,7 +14,8 @@ Um commit por item, mais um commit de preparação dos testes e este relatório.
 
 ## Resultado dos testes
 
-`npm test` (na raiz do projeto) → **51 testes, 51 passaram, 0 falharam**.
+`npm test` (na raiz do projeto), depois da Rodada 2 → **110 testes, 110 passaram, 0 falharam**
+(na Rodada 1 eram 51/51).
 
 Os testes ficam em `server/tests/` e usam o executor nativo do Node (`node --test`), sem dependência nova.
 Cada arquivo sobe o app numa porta aleatória com banco SQLite e pasta de documentos **temporários em `/tmp`**
@@ -147,6 +148,9 @@ estavam na lista.
 
 ## 4. Limite de tentativas de login (`72ed790`)
 
+> **Atualizado na Rodada 2** (itens 7 e 8): o limite de 5 passou a ser por **usuário+IP**, há um limite global
+> por usuário (30) e um global do `/recover` (10). A descrição abaixo é a da Rodada 1.
+
 **Confirmado:** `server/routes/auth.js` `/login` (linha ~49) e `/recover` (linha ~127) sem nenhum limite.
 
 **O que mudou (só `server/routes/auth.js`, em memória, sem dependência nova):**
@@ -235,3 +239,152 @@ recusadas com "Acesso restrito ao administrador.").
   antigo; `/recover` também).
 - `GET /api/settings/paths` mostra a qualquer logado os caminhos do banco e da pasta de documentos.
 - Bug de instalação nova em `database.js:48` (ver item 0).
+
+---
+
+# Rodada 2 (achados do auditor, `docs/revisao-seguranca-auditor.md` na branch `aud-seg`)
+
+Mesmas regras: teste primeiro (cada teste falhou antes da correção), um commit por item, sem push/merge.
+SEC-6 (lista branca de settings) e SEC-7 (limpeza do mapa de tentativas) **não foram feitos**, por decisão do
+dono. Ficam registrados abaixo.
+
+| # | Achado | Commit |
+|---|--------|--------|
+| 6 | SEC-1: rotas de TOTP só para admin e owner | `8bf7f4c` |
+| 7 | SEC-2: contador global de falhas no `/recover` | `f58b87f` |
+| 8 | SEC-3: limite de login por usuário+IP, global por usuário, nome exato | `14f7ca9` |
+| 9 | SEC-4: tipos validados em login/recover e tratador final de erros | `561e157` |
+| 10 | SEC-5: download resolve links simbólicos e usa `path.relative` | `503a58f` |
+
+## 6. TOTP só para admin e owner (`8bf7f4c`)
+
+**Confirmado:** `POST /setup-totp`, `POST /confirm-totp` e `DELETE /remove-totp` (`server/routes/auth.js`) só
+exigiam login. Um funcionário trocava o TOTP do sistema e usava `/recover` para assumir um admin.
+
+**O que mudou:** as três rotas passam por um filtro `adminOuOwner` depois do `authMiddleware`. O papel vem do
+banco, como no item 5. Funcionário recebe **403** "Acesso restrito ao administrador.". Como só admin/owner chegam
+nas rotas, só eles podem sobrescrever um TOTP ativo. Frontend sem mudança: a seção do Google Authenticator já
+aparece só para o owner.
+
+**Testes:** employee recebe 403 nas três rotas, e `totp_secret` e `totp_secret_pending` não mudam (nem com um
+pendente gerado por admin e um código válido). Admin rebaixado, com o token antigo, também recebe 403. Admin e
+owner configuram, confirmam e removem. Sem login, 401.
+
+**Como conferir:** com o token de um funcionário (F12 → Application → Local Storage → `esfera_token`),
+`curl -i -X POST -H "Authorization: Bearer SEU_TOKEN" http://<servidor>:3000/api/auth/setup-totp` responde 403.
+Como owner, em Configurações → Segurança, o Google Authenticator continua configurável.
+
+**Pendente:** o pedido foi admin **e** owner (o auditor sugeria só owner). Com isso, um admin ainda pode trocar
+o TOTP e redefinir a senha de outro admin, o que já é possível hoje via `PUT /api/users` (INFO-2 do auditor).
+Sobrescrever um TOTP ativo não exige o código atual. Não foi pedido.
+
+## 7. Contador global do `/recover` (`f58b87f`)
+
+**Confirmado:** o limite por usuário do `/recover` era contornado trocando o `username`, e só o limite por IP
+(20) segurava. O segredo TOTP é um só para o sistema.
+
+**O que mudou:** além dos contadores de antes, uma chave global `recover:global`. **10 falhas em 15 min, de
+quaisquer usuários ou IPs, bloqueiam o `/recover` para todos por 15 min** (429). Sucesso não zera o global nem o
+contador de outros usuários. O login normal não é afetado.
+
+**Testes:** 10 falhas com usernames diferentes bloqueiam, inclusive quem tem o código certo; após 15 min volta;
+9 falhas não bloqueiam; falhas fora da janela não contam; sucesso de um admin não zera o global nem o contador de
+outro admin.
+
+**Como conferir:** na tela "Esqueci a senha", erre o código 10 vezes (pode variar o usuário). A 11ª tentativa,
+mesmo com o código certo, mostra "Muitas tentativas sem sucesso...". Reiniciar o serviço também libera.
+
+**Efeito colateral (para o dono saber):** alguém na rede pode, de propósito, travar a recuperação de senha por 15
+min com 10 códigos errados. Está aceito no pedido: `/recover` é raro e o reinício libera.
+
+## 8. Limite por usuário+IP, global por usuário e nome exato (`14f7ca9`)
+
+**Confirmado:** 5 falhas contra o **nome** de um usuário, vindas de qualquer máquina, travavam esse usuário para
+todos. O `toLowerCase` juntava `FUNC2` e `func2` no mesmo contador, embora a busca no banco seja exata.
+
+**O que mudou (login e recover, `server/routes/auth.js`):**
+- **5 falhas por usuário+IP** em 15 min bloqueiam só essa combinação (limite principal).
+- **30 falhas por usuário**, de qualquer IP, em 15 min bloqueiam o usuário (contra ataque distribuído).
+- **20 falhas por IP**, como estava.
+- Nome de usuário **exatamente como enviado** (sem `toLowerCase`).
+- Login com sucesso zera o contador usuário+IP. O global por usuário não é zerado (senão um login legítimo
+  "daria" novas tentativas a um atacante distribuído). Ele vence sozinho em 15 min.
+
+**Testes** (os pedidos saem de IPs diferentes do loopback, `127.0.x.y`, sem mexer no código de produção):
+5 falhas de um IP contra `func2` não travam `func2` vindo de outro IP; 5 falhas do mesmo IP travam a combinação
+(o mesmo IP entra com outro usuário) e liberam após 15 min; 30 falhas espalhadas em 10 IPs travam `func2` de
+qualquer IP; 29 não travam; `FUNC2` e `func2` são contadores distintos; o limite de 20 por IP continua.
+
+**Como conferir:** no computador A, erre a senha de um colega 5 vezes. No computador A ele fica bloqueado, mas no
+computador B ele entra normalmente.
+
+## 9. Tipos validados e erro sem stack trace (`561e157`)
+
+**Confirmado:** `POST /api/auth/login {"username":["a","b"],...}` devolvia 500 com página HTML contendo stack
+trace e caminhos da instalação (testado antes da correção).
+
+**O que mudou:**
+- `/login`: `username` e `password` têm que ser texto não vazio. Senão **400** "Informe usuário e senha.".
+- `/recover`: `username`, `totpCode` e `newPassword` têm que ser texto não vazio. Senão **400** "Informe usuário,
+  código do Google Authenticator e nova senha.".
+- `server/index.js`, no fim: tratador final de erros. Erro interno vira **500 `{ "error": "Erro interno." }`**,
+  sem stack trace (a pilha vai só para o console do servidor). Erros 4xx do próprio Express, como JSON
+  malformado, mantêm o status e respondem `{ "error": "Requisição inválida." }`.
+
+**Testes:** array, objeto, número, booleano, vazio e `null` em cada campo de `/login` e `/recover` dão 400 sem
+stack; login válido segue funcionando. Erro forçado real: `POST /api/auth/change-password` com `currentPassword`
+numérico faz o bcrypt lançar exceção, e a resposta é só `{"error":"Erro interno."}`. JSON malformado dá 400 sem
+stack.
+
+**Como conferir:**
+`curl -i -X POST -H "Content-Type: application/json" -d "{\"username\":[1,2],\"password\":\"x\"}" http://<servidor>:3000/api/auth/login`
+responde 400 com `{"error":"Informe usuário e senha."}`, sem HTML.
+
+**Pendente:** várias rotas ainda devolvem `err.message` cru nos `catch` (o auditor contou 38). É vazamento menor,
+não foi pedido. Também não defini `NODE_ENV=production` no `iniciar.bat` (o tratador novo já cobre a pilha).
+
+## 10. Download: links simbólicos e `path.relative` (`503a58f`)
+
+**Confirmado:** um link simbólico dentro da pasta de documentos apontando para fora era seguido (o teste baixou
+um arquivo de fora antes da correção). Com `docs_path` na raiz da unidade (`D:\`), o prefixo virava `D:\\` e
+**todo** download dava 400 (confirmado com `path.win32`).
+
+**O que mudou (`server/routes/documents.js`):**
+- Nova função `dentroDaPasta(base, alvo)`, que usa `path.relative` e rejeita relativo vazio, que comece com `..`
+  ou que seja absoluto (outra unidade).
+- A base passa por `fs.realpathSync`. O alvo é checado antes (pelo nome) e depois de resolver links
+  (`fs.realpathSync`). Só então baixa o arquivo real.
+- Pasta de documentos inexistente dá 404 (antes dava 500 com o caminho na mensagem).
+
+**Testes:** link para arquivo de fora dá 400 sem vazar; link para pasta de fora não serve nada; link para dentro
+baixa; link quebrado dá 404; pasta de documentos configurada por um link continua funcionando; pasta inexistente
+dá 404 sem expor caminho. Com `path.win32`: raiz `D:\` aceita `D:\Contrato.docx` e recusa `E:\`; letra de unidade
+e pasta sem diferenciar maiúsculas; `documentos2` não passa por `documentos`; UNC `\\servidor\docs`. Também
+testado com `path.posix`.
+
+**Como conferir:** baixar documentos pela tela continua igual. Se `docs_path` for uma raiz (ex.: `D:\`), os
+downloads passam a funcionar.
+
+**Observações:**
+- Nomes de arquivo que **começam** com `..` (ex.: `..rascunho.docx`) são recusados, conforme a regra pedida.
+  Os geradores do sistema nunca criam nomes assim.
+- **Não rodou em Windows.** Junções e links do Windows, pastas em compartilhamento e unidades mapeadas foram
+  cobertos só pela lógica com `path.win32`. Vale o teste no servidor sugerido pelo auditor, numa cópia do projeto.
+
+## Rodada 2: o que o dono precisa fazer ao subir
+
+- Só **reiniciar o serviço**. O frontend não mudou nesta rodada, mas se a Rodada 1 ainda não foi publicada,
+  valem os passos dela (recompilar e reiniciar).
+- Sem variáveis, dependências ou mudanças no banco. Os logins existentes continuam válidos.
+- Muda para o usuário: funcionário não configura mais o Google Authenticator (a tela já não mostrava); 10 códigos
+  errados na recuperação travam a recuperação de todos por 15 min; errar a senha 5 vezes trava só naquele
+  computador.
+
+## Registrado para o dono decidir (não feito)
+
+- **SEC-6:** `GET /api/settings` filtra por lista negra (regex no nome). Uma chave futura com nome fora do padrão
+  sairia para qualquer logado. Sugestão do auditor: lista branca.
+- **SEC-7:** a limpeza do mapa de tentativas percorre o mapa inteiro a cada falha acima de 10 mil entradas.
+  Sugestão: limpar por tempo.
+- INFO-1 (token completo na URL de download), INFO-2 (admin pode virar owner) e INFO-3 (senhas WP dos clientes e
+  `/settings/paths`), como no relatório do auditor.
