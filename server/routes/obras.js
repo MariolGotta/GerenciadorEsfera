@@ -61,6 +61,12 @@ function verificar(req) {
   return { url, segredo, user }
 }
 
+// Nome de exibição para o ticket: controle e separadores de linha viram espaço;
+// no máximo 100 caracteres (contados por caractere, sem partir emoji).
+function limparNome(nome) {
+  return Array.from(String(nome || '').replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, ' ')).slice(0, 100).join('')
+}
+
 // GET /api/obras/status → { habilitado }
 router.get('/status', (req, res) => {
   res.json({ habilitado: !verificar(req).erro })
@@ -82,7 +88,7 @@ router.post('/ticket', (req, res) => {
     aud:   'esfera-obras',
     sub:   String(v.user.id),
     login: v.user.obras_login,
-    nome:  v.user.name,
+    nome:  limparNome(v.user.name),
     iat,
     exp:   iat + VALIDADE_S,
     jti:   crypto.randomBytes(16).toString('hex')
