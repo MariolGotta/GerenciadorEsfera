@@ -49,9 +49,24 @@ db.initialize()
 console.log = origLog
 
 after(() => {
+  // Windows não apaga arquivo com conexão aberta (EBUSY): fecha antes de apagar
   try { db.getDb().close() } catch (_) {}
-  fs.rmSync(tmpDir, { recursive: true, force: true })
+  fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
 })
+
+// database.initialize() abre uma conexão nova a cada chamada sem fechar a anterior.
+// Nos testes que rodam a migração de novo, fechamos a atual antes, para não deixar
+// conexões esquecidas apontando para antigo.db.
+function reinicializar(vezes = 1) {
+  const origLogR = console.log
+  console.log = () => {}
+  try {
+    for (let i = 0; i < vezes; i++) {
+      db.getDb().close()
+      db.initialize()
+    }
+  } finally { console.log = origLogR }
+}
 
 function colunas(tabela) {
   return db.getDb().prepare(`PRAGMA table_info(${tabela})`).all().map(c => c.name)
@@ -76,9 +91,7 @@ test('tabela obras_sso_log criada com as colunas do contrato', () => {
 test('migração é idempotente (rodar de novo não falha nem duplica nada)', () => {
   db.getDb().prepare("UPDATE app_users SET obras_login = 'admin.obras' WHERE username = 'admin'").run()
   db.insertObrasSsoLog({ user_id: 1, obras_login: 'admin.obras', ip: '127.0.0.1' })
-  const origLog2 = console.log
-  console.log = () => {}
-  try { db.initialize(); db.initialize() } finally { console.log = origLog2 }
+  reinicializar(2)
   assert.strictEqual(db.getAppUserByUsername('admin').obras_login, 'admin.obras')
   assert.strictEqual(db.listAppUsers().length, 2)
   const log = db.getDb().prepare('SELECT * FROM obras_sso_log').all()
@@ -102,9 +115,7 @@ test('obras_login pode ser gravado e apagado (NULL) pelas funções do banco', (
 test('rodada 2: banco existente ganha obras_login_log (idempotente)', () => {
   assert.deepStrictEqual(colunas('obras_login_log'), ['id', 'alvo_id', 'por_id', 'antes', 'depois', 'criado_em'])
   db.insertObrasLoginLog({ alvo_id: 1, por_id: 2, antes: null, depois: 'x' })
-  const origLog3 = console.log
-  console.log = () => {}
-  try { db.initialize() } finally { console.log = origLog3 }
+  reinicializar()
   assert.strictEqual(db.getDb().prepare('SELECT COUNT(*) c FROM obras_login_log').get().c, 1)
 })
 
@@ -116,9 +127,18 @@ test('rodada 2: na inicialização, linhas de obras_sso_log com mais de 180 dias
   ins.run(1, 'velho2', '127.0.0.1', '-400 days')
   ins.run(1, 'recente', '127.0.0.1', '-179 days')
   ins.run(1, 'hoje', '127.0.0.1', '-0 days')
-  const origLog4 = console.log
-  console.log = () => {}
-  try { db.initialize() } finally { console.log = origLog4 }
+  reinicializar()
   const sobra = db.getDb().prepare('SELECT obras_login FROM obras_sso_log ORDER BY id').all().map(r => r.obras_login)
   assert.deepStrictEqual(sobra, ['recente', 'hoje'])
+})
+
+// Deve ser o ÚLTIMO teste do arquivo: fecha a conexão atual e confere que não
+// sobrou nenhum arquivo do banco temporário aberto (no Windows isso daria EBUSY
+// ao apagar). Só onde existe /proc (Linux).
+test('nenhuma conexão esquecida com o banco temporário', { skip: !fs.existsSync('/proc/self/fd') && 'sem /proc' }, () => {
+  db.getDb().close()
+  const abertos = fs.readdirSync('/proc/self/fd')
+    .map(fd => { try { return fs.readlinkSync(`/proc/self/fd/${fd}`) } catch (_) { return '' } })
+    .filter(alvo => alvo.startsWith(tmpDir))
+  assert.deepStrictEqual(abertos, [])
 })

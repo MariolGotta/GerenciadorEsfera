@@ -61,8 +61,9 @@ async function stop() {
     await new Promise(resolve => server.close(resolve))
     server = null
   }
+  // Fecha o banco ANTES de apagar a pasta (no Windows, arquivo aberto dá EBUSY)
   try { db.getDb().close() } catch (_) {}
-  fs.rmSync(tmpDir, { recursive: true, force: true })
+  fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
 }
 
 // Senha inventada, usada só nos testes
