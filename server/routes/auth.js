@@ -160,7 +160,17 @@ router.get('/totp-status', (req, res) => {
   res.json({ configured: !!db.getSetting('totp_secret') })
 })
 
-router.post('/setup-totp', authMiddleware, async (req, res) => {
+// Configurar/confirmar/remover o TOTP do sistema: só admin e owner (papel do
+// banco, via authMiddleware). Sem isso um funcionário assumia o TOTP e usava
+// /recover para trocar a senha de um admin.
+function adminOuOwner(req, res, next) {
+  if (!['admin', 'owner'].includes(req.user?.role)) {
+    return res.status(403).json({ error: 'Acesso restrito ao administrador.' })
+  }
+  next()
+}
+
+router.post('/setup-totp', authMiddleware, adminOuOwner, async (req, res) => {
   try {
     const secret = speakeasy.generateSecret({ name: 'Esfera Arquitetura', issuer: 'Esfera', length: 20 })
     db.setSetting('totp_secret_pending', secret.base32)
@@ -171,7 +181,7 @@ router.post('/setup-totp', authMiddleware, async (req, res) => {
   }
 })
 
-router.post('/confirm-totp', authMiddleware, (req, res) => {
+router.post('/confirm-totp', authMiddleware, adminOuOwner, (req, res) => {
   const { code } = req.body
   const pending  = db.getSetting('totp_secret_pending')
   if (!pending) return res.status(400).json({ error: 'Nenhum TOTP pendente.' })
@@ -182,7 +192,7 @@ router.post('/confirm-totp', authMiddleware, (req, res) => {
   res.json({ ok: true })
 })
 
-router.delete('/remove-totp', authMiddleware, (req, res) => {
+router.delete('/remove-totp', authMiddleware, adminOuOwner, (req, res) => {
   db.setSetting('totp_secret', '')
   res.json({ ok: true })
 })
