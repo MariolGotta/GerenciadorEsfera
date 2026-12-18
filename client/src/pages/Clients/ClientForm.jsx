@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import api from '../../api'
+import { formatCep, formatTelefone, formatCpfCnpj, digitosDoCep } from '../../utils/mascaras'
 
 const PROJECT_TYPES = [
   'Residencial',
@@ -15,9 +17,9 @@ export default function ClientForm({ client, onSave, onCancel, onDelete, loading
   const [form, setForm] = useState({
     name:            client?.name         || '',
     rg:              client?.rg           || '',
-    cpf_cnpj:        client?.cpf_cnpj     || '',
+    cpf_cnpj:        formatCpfCnpj(client?.cpf_cnpj),
     email:           client?.email        || '',
-    phone:           client?.phone        || '',
+    phone:           formatTelefone(client?.phone),
     project_type:    client?.project_type || '',
     notes:           client?.notes        || '',
     birth_date:      client?.birth_date   || '',
@@ -27,7 +29,7 @@ export default function ClientForm({ client, onSave, onCancel, onDelete, loading
     bairro:          client?.bairro   || '',
     cidade:          client?.cidade   || '',
     estado:          client?.estado   || '',
-    cep:             client?.cep      || '',
+    cep:             formatCep(client?.cep),
     loteamento:      client?.loteamento || '',
     // Endereço da obra
     rua_obra:        client?.rua_obra        || '',
@@ -35,7 +37,7 @@ export default function ClientForm({ client, onSave, onCancel, onDelete, loading
     bairro_obra:     client?.bairro_obra     || '',
     cidade_obra:     client?.cidade_obra     || '',
     estado_obra:     client?.estado_obra     || '',
-    cep_obra:        client?.cep_obra        || '',
+    cep_obra:        formatCep(client?.cep_obra),
     loteamento_obra: client?.loteamento_obra || '',
     // Dados do lote
     lote:            client?.lote       || '',
@@ -45,6 +47,31 @@ export default function ClientForm({ client, onSave, onCancel, onDelete, loading
   })
 
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
+
+  // Aviso da consulta de CEP, por endereço: { residencial: '...', obra: '...' }
+  const [cepAviso, setCepAviso] = useState({})
+
+  // Digitou o CEP: formata e, com 8 números, busca rua, bairro, cidade e estado
+  const mudarCep = async (campoCep, campos, chave, valor) => {
+    const formatado = formatCep(valor)
+    set(campoCep, formatado)
+    const d = digitosDoCep(formatado)
+    if (d.length < 8) { setCepAviso(a => ({ ...a, [chave]: '' })); return }
+    setCepAviso(a => ({ ...a, [chave]: 'Buscando endereço...' }))
+    try {
+      const r = await api.get(`/cep/${d}`)
+      setForm(f => ({
+        ...f,
+        [campos.rua]:    r.data.rua    || f[campos.rua],
+        [campos.bairro]: r.data.bairro || f[campos.bairro],
+        [campos.cidade]: r.data.cidade || f[campos.cidade],
+        [campos.estado]: r.data.estado || f[campos.estado],
+      }))
+      setCepAviso(a => ({ ...a, [chave]: 'Endereço preenchido pelo CEP. Confira e informe o número.' }))
+    } catch (e) {
+      setCepAviso(a => ({ ...a, [chave]: e.response?.status === 404 ? 'CEP não encontrado. Preencha o endereço à mão.' : 'Não foi possível consultar o CEP agora. Preencha o endereço à mão.' }))
+    }
+  }
 
   const handleSubmit = (e) => {
     e.preventDefault()
@@ -84,7 +111,7 @@ export default function ClientForm({ client, onSave, onCancel, onDelete, loading
             <div>
               <label className="label">CPF / CNPJ</label>
               <input className="input" value={form.cpf_cnpj}
-                onChange={e => set('cpf_cnpj', e.target.value)} placeholder="000.000.000-00" />
+                onChange={e => set('cpf_cnpj', formatCpfCnpj(e.target.value))} placeholder="000.000.000-00" inputMode="numeric" />
             </div>
             <div>
               <label className="label">E-mail</label>
@@ -94,7 +121,7 @@ export default function ClientForm({ client, onSave, onCancel, onDelete, loading
             <div>
               <label className="label">Telefone / WhatsApp</label>
               <input className="input" value={form.phone}
-                onChange={e => set('phone', e.target.value)} placeholder="(11) 99999-9999" />
+                onChange={e => set('phone', formatTelefone(e.target.value))} placeholder="(00) 0 0000-0000" inputMode="tel" />
             </div>
             <div>
               <label className="label">Data de Nascimento</label>
@@ -126,7 +153,9 @@ export default function ClientForm({ client, onSave, onCancel, onDelete, loading
             </div>
             <div>
               <label className="label">CEP</label>
-              <input className="input" value={form.cep} onChange={e => set('cep', e.target.value)} placeholder="00000-000" />
+              <input className="input" value={form.cep} inputMode="numeric"
+                onChange={e => mudarCep('cep', { rua: 'rua', bairro: 'bairro', cidade: 'cidade', estado: 'estado' }, 'residencial', e.target.value)} placeholder="00.000-000" />
+              {cepAviso.residencial && <p className="text-xs text-gray-500 mt-1">{cepAviso.residencial}</p>}
             </div>
             <div>
               <label className="label">Cidade</label>
@@ -165,7 +194,9 @@ export default function ClientForm({ client, onSave, onCancel, onDelete, loading
             </div>
             <div>
               <label className="label">CEP</label>
-              <input className="input" value={form.cep_obra} onChange={e => set('cep_obra', e.target.value)} placeholder="00000-000" />
+              <input className="input" value={form.cep_obra} inputMode="numeric"
+                onChange={e => mudarCep('cep_obra', { rua: 'rua_obra', bairro: 'bairro_obra', cidade: 'cidade_obra', estado: 'estado_obra' }, 'obra', e.target.value)} placeholder="00.000-000" />
+              {cepAviso.obra && <p className="text-xs text-gray-500 mt-1">{cepAviso.obra}</p>}
             </div>
             <div>
               <label className="label">Cidade</label>

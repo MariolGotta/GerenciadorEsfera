@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback } from 'react'
 import api from '../../api'
+import { emOrdemAlfabetica } from '../../utils/mascaras'
 
-const ETAPAS = [
+const ETAPAS_LISTA = [
   'Anteprojeto',
   'Projeto Arquitetônico',
   'Projeto Estrutural',
@@ -24,12 +25,16 @@ const ETAPAS = [
   'Outros'
 ]
 
-const DEPARTAMENTOS = [
+const DEPARTAMENTOS_LISTA = [
   'Departamento de Arquitetura',
   'Departamento de Design de Interiores',
   'Departamento de Ambientação',
   'Departamento de Projetos e Obras'
 ]
+
+// Listas dos campos Etapa/atividade e Departamento em ordem alfabética
+const ETAPAS = emOrdemAlfabetica(ETAPAS_LISTA)
+const DEPARTAMENTOS = emOrdemAlfabetica(DEPARTAMENTOS_LISTA)
 
 function calcHours(start, end) {
   if (!start || !end) return null
@@ -213,7 +218,7 @@ export default function HoursPage({ addToast, currentUser }) {
                   <select className="input" value={form.client_id}
                     onChange={e => set('client_id', e.target.value)}>
                     <option value="">Selecione um cliente...</option>
-                    {clients.map(c => (
+                    {emOrdemAlfabetica(clients, c => c.name).map(c => (
                       <option key={c.id} value={c.id}>{c.name}</option>
                     ))}
                   </select>
