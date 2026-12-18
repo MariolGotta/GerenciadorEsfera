@@ -23,7 +23,7 @@ function pasta(id, criar = false) {
 }
 function arquivo(row, campo) {
   if (!row[campo]) return null
-  const dir = pasta(row.id), destino = path.resolve(dir, row[campo])
+  const dir = pasta(row.id), destino = path.resolve(db.getDocsPath(), row[campo])
   if (!dentro(dir, destino)) return null
   const real = fs.realpathSync(destino)
   return dentro(dir, real) && fs.statSync(real).isFile() ? real : null
@@ -37,7 +37,7 @@ router.post('/', (req,res,next) => upload.single('pdf')(req,res,err => err ? res
   const result = sql().prepare("INSERT INTO reunioes (cliente_id,titulo,iniciada_por,consentimento_por,consentimento_em) VALUES (?,?,?,?,datetime('now','localtime'))").run(cliente_id ? Number(cliente_id) : null, titulo || '', req.user.userId, req.user.userId)
   const id = Number(result.lastInsertRowid)
   try {
-    if (req.file) { fs.writeFileSync(path.join(pasta(id,true), 'projeto.pdf'), req.file.buffer, { flag:'wx' }); sql().prepare('UPDATE reunioes SET pdf_arquivo=? WHERE id=?').run('projeto.pdf', id) }
+    if (req.file) { fs.writeFileSync(path.join(pasta(id,true), 'projeto.pdf'), req.file.buffer, { flag:'wx' }); sql().prepare('UPDATE reunioes SET pdf_arquivo=? WHERE id=?').run(path.join('reunioes', String(id), 'projeto.pdf'), id) }
     res.status(201).json({ id })
   } catch (_) { sql().prepare('DELETE FROM reunioes WHERE id=?').run(id); res.status(500).json({ error:'Não foi possível guardar o PDF.' }) }
 })
@@ -54,9 +54,9 @@ router.put('/:id/audio', express.raw({ type: () => true, limit:'20mb' }), (req,r
   if (!['audio/webm','audio/mp4','audio/ogg','audio/wav','audio/mpeg'].includes(mime) || (row.audio_mime && row.audio_mime !== mime)) return res.status(400).json({ error:'Formato de áudio inválido.' })
   try {
     const dir = pasta(row.id, true), alvo = path.join(dir, 'audio')
-    if (fs.existsSync(alvo) && !arquivo({ ...row, audio_arquivo:'audio' }, 'audio_arquivo')) return res.status(400).json({ error:'Arquivo inválido.' })
+    if (fs.existsSync(alvo) && !arquivo({ ...row, audio_arquivo:path.join('reunioes', String(row.id), 'audio') }, 'audio_arquivo')) return res.status(400).json({ error:'Arquivo inválido.' })
     fs.appendFileSync(alvo, req.body)
-    sql().prepare("UPDATE reunioes SET audio_arquivo='audio', audio_mime=?, audio_bytes=audio_bytes+?, proxima_parte=proxima_parte+1, ultimo_pedaco_em=datetime('now','localtime') WHERE id=?").run(mime,req.body.length,row.id)
+    sql().prepare("UPDATE reunioes SET audio_arquivo=?, audio_mime=?, audio_bytes=audio_bytes+?, proxima_parte=proxima_parte+1, ultimo_pedaco_em=datetime('now','localtime') WHERE id=?").run(path.join('reunioes', String(row.id), 'audio'),mime,req.body.length,row.id)
     res.json({ proxima_parte:row.proxima_parte + 1 })
   } catch (_) { res.status(500).json({ error:'Não foi possível guardar o áudio.' }) }
 })
