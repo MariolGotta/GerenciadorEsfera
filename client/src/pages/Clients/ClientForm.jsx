@@ -137,6 +137,12 @@ export default function ClientForm({ client, onSave, onCancel, onDelete, loading
             <h2 className="font-semibold text-gray-700">Endereço Residencial</h2>
           </div>
           <div className="card-body grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="md:col-span-2">
+              <label className="label">CEP <span className="text-gray-400 font-normal">(preenche o endereço automaticamente)</span></label>
+              <input className="input md:max-w-xs" value={form.cep} inputMode="numeric"
+                onChange={e => mudarCep('cep', { rua: 'rua', bairro: 'bairro', cidade: 'cidade', estado: 'estado' }, 'residencial', e.target.value)} placeholder="00.000-000" />
+              {cepAviso.residencial && <p className="text-xs text-gray-500 mt-1">{cepAviso.residencial}</p>}
+            </div>
             <div className="md:col-span-2 grid grid-cols-3 gap-4">
               <div className="col-span-2">
                 <label className="label">Rua / Logradouro</label>
@@ -152,12 +158,6 @@ export default function ClientForm({ client, onSave, onCancel, onDelete, loading
               <input className="input" value={form.bairro} onChange={e => set('bairro', e.target.value)} placeholder="Bairro" />
             </div>
             <div>
-              <label className="label">CEP</label>
-              <input className="input" value={form.cep} inputMode="numeric"
-                onChange={e => mudarCep('cep', { rua: 'rua', bairro: 'bairro', cidade: 'cidade', estado: 'estado' }, 'residencial', e.target.value)} placeholder="00.000-000" />
-              {cepAviso.residencial && <p className="text-xs text-gray-500 mt-1">{cepAviso.residencial}</p>}
-            </div>
-            <div>
               <label className="label">Cidade</label>
               <input className="input" value={form.cidade} onChange={e => set('cidade', e.target.value)} placeholder="Cidade" />
             </div>
@@ -165,7 +165,7 @@ export default function ClientForm({ client, onSave, onCancel, onDelete, loading
               <label className="label">Estado</label>
               <input className="input" value={form.estado} onChange={e => set('estado', e.target.value)} placeholder="SP" maxLength={2} />
             </div>
-            <div className="md:col-span-2">
+            <div>
               <label className="label">Loteamento <span className="text-gray-400 font-normal">(opcional)</span></label>
               <input className="input" value={form.loteamento} onChange={e => set('loteamento', e.target.value)} placeholder="Nome do loteamento" />
             </div>
@@ -178,6 +178,12 @@ export default function ClientForm({ client, onSave, onCancel, onDelete, loading
             <h2 className="font-semibold text-gray-700">Endereço da Obra</h2>
           </div>
           <div className="card-body grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="md:col-span-2">
+              <label className="label">CEP <span className="text-gray-400 font-normal">(preenche o endereço automaticamente)</span></label>
+              <input className="input md:max-w-xs" value={form.cep_obra} inputMode="numeric"
+                onChange={e => mudarCep('cep_obra', { rua: 'rua_obra', bairro: 'bairro_obra', cidade: 'cidade_obra', estado: 'estado_obra' }, 'obra', e.target.value)} placeholder="00.000-000" />
+              {cepAviso.obra && <p className="text-xs text-gray-500 mt-1">{cepAviso.obra}</p>}
+            </div>
             <div className="md:col-span-2 grid grid-cols-3 gap-4">
               <div className="col-span-2">
                 <label className="label">Rua / Logradouro</label>
@@ -193,12 +199,6 @@ export default function ClientForm({ client, onSave, onCancel, onDelete, loading
               <input className="input" value={form.bairro_obra} onChange={e => set('bairro_obra', e.target.value)} placeholder="Bairro" />
             </div>
             <div>
-              <label className="label">CEP</label>
-              <input className="input" value={form.cep_obra} inputMode="numeric"
-                onChange={e => mudarCep('cep_obra', { rua: 'rua_obra', bairro: 'bairro_obra', cidade: 'cidade_obra', estado: 'estado_obra' }, 'obra', e.target.value)} placeholder="00.000-000" />
-              {cepAviso.obra && <p className="text-xs text-gray-500 mt-1">{cepAviso.obra}</p>}
-            </div>
-            <div>
               <label className="label">Cidade</label>
               <input className="input" value={form.cidade_obra} onChange={e => set('cidade_obra', e.target.value)} placeholder="Cidade" />
             </div>
@@ -210,7 +210,7 @@ export default function ClientForm({ client, onSave, onCancel, onDelete, loading
               <label className="label">Loteamento <span className="text-gray-400 font-normal">(opcional)</span></label>
               <input className="input" value={form.loteamento_obra} onChange={e => set('loteamento_obra', e.target.value)} placeholder="Nome do loteamento" />
             </div>
-            <div className="grid grid-cols-3 gap-3">
+            <div className="md:col-span-2 grid grid-cols-3 gap-3">
               <div>
                 <label className="label">Lote</label>
                 <input className="input" value={form.lote} onChange={e => set('lote', e.target.value)} placeholder="00" />
