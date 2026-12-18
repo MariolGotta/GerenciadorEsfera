@@ -7,12 +7,20 @@ async function preparar() {
   const enviados = []
   const estado = { proxima_parte: 0, status: 'gravando' }
   const armazenamento = {
-    async guardar(p) { dados.set(`${p.reuniaoId}:${p.parte}`, p) },
-    async remover(id, parte) { dados.delete(`${id}:${parte}`) },
-    async listar(id) { return [...dados.values()].filter((p) => p.reuniaoId === id) }
+    async guardar(p) {
+      dados.set(`${p.reuniaoId}:${p.parte}`, p)
+    },
+    async remover(id, parte) {
+      dados.delete(`${id}:${parte}`)
+    },
+    async listar(id) {
+      return [...dados.values()].filter((p) => p.reuniaoId === id)
+    }
   }
   const rede = {
-    async consultar() { return { ...estado } },
+    async consultar() {
+      return { ...estado }
+    },
     async enviar(p) {
       enviados.push(p.parte)
       estado.proxima_parte = p.parte + 1
@@ -37,7 +45,9 @@ test('falha preserva dados e nova página pode reenviar', async () => {
   const fila = ctx.criarFilaLocal(ctx.armazenamento, ctx.rede)
   await fila.guardar({ reuniaoId: 1, parte: 0 })
   const enviar = ctx.rede.enviar
-  ctx.rede.enviar = async () => { throw new Error('rede indisponível') }
+  ctx.rede.enviar = async () => {
+    throw new Error('rede indisponível')
+  }
   await assert.rejects(fila.enviar(1))
   assert.equal(ctx.dados.size, 1)
   ctx.rede.enviar = enviar

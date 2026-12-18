@@ -40,8 +40,12 @@ test('envio interrompido fica incerto e só é reenviado com confirmação', asy
   let liberar
   let avisar
   let mensagem
-  const iniciado = new Promise((resolve) => { avisar = resolve })
-  const bloqueado = new Promise((resolve) => { liberar = resolve })
+  const iniciado = new Promise((resolve) => {
+    avisar = resolve
+  })
+  const bloqueado = new Promise((resolve) => {
+    liberar = resolve
+  })
   let chamadas = 0
   email.setCriarTransporte(() => ({
     async sendMail(dados) {

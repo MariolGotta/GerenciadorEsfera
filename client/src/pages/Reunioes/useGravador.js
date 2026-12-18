@@ -148,6 +148,7 @@ export default function useGravador({ currentUser, addToast }) {
         addToast('A reunião já foi finalizada. Os pedaços estão guardados; avise um administrador.',
           'error')
         e.ativo = false
+        if (e.recorder.state === 'recording') e.recorder.stop()
         setGravando(false)
         setFinalizando(false)
         await verificarInterrompidas()
@@ -241,6 +242,9 @@ export default function useGravador({ currentUser, addToast }) {
         e.wake?.release()
         e.contexto?.close()
         enviarFila()
+        e.salvando.then(() => {
+          if (!e.ativo) verificarInterrompidas()
+        })
       }
       recorder.start(5000)
       setAbrir(false)
