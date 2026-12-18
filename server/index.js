@@ -21,7 +21,7 @@ function broadcast(event, data) {
 // ─── App setup ───────────────────────────────────────────────────────────────
 const app = express()
 app.use(cors())
-app.use(express.json())
+app.use(express.json({ limit: '256kb' }))
 app.use(express.urlencoded({ extended: true }))
 
 // Serve built React app
@@ -87,6 +87,11 @@ app.use('/api/docs',      authMiddleware, require('./routes/documents'))
 app.use('/api/time',      authMiddleware, require('./routes/time'))
 app.use('/api/obras',     authMiddleware, require('./routes/obras'))
 app.use('/api/cep',       authMiddleware, require('./routes/cep'))
+app.use('/api/aprovacoes', authMiddleware, require('./routes/aprovacoes'))
+app.use('/api/reunioes', (req, res, next) => {
+  if (!req.headers.authorization && typeof req.query.token === 'string') req.headers.authorization = `Bearer ${req.query.token}`
+  next()
+}, authMiddleware, require('./routes/reunioes'))
 
 // ─── SPA fallback ────────────────────────────────────────────────────────────
 app.get('*', (req, res) => {

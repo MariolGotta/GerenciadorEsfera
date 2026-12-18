@@ -11,6 +11,8 @@ import HoursPage from './pages/Hours/HoursPage'
 import BirthdaysPage from './pages/Birthdays/BirthdaysPage'
 import LoginPage from './pages/Login/LoginPage'
 import Toast from './components/Toast'
+import AprovacoesPage from './pages/Aprovacoes/AprovacoesPage'
+import ReunioesPage from './pages/Reunioes/ReunioesPage'
 
 const authApi = axios.create({ baseURL: '/api', timeout: 10000 })
 
@@ -108,6 +110,8 @@ export default function App() {
           <Route path="/projetos" element={
             <ProjectsPage addToast={addToast} liveEvents={trelloEvents} onViewEvents={clearUnread} />
           } />
+          <Route path="/reunioes" element={<ReunioesPage addToast={addToast} currentUser={currentUser} />} />
+          <Route path="/aprovacoes" element={<AprovacoesPage addToast={addToast} />} />
           <Route path="/documentos" element={<DocumentsPage addToast={addToast} />} />
           <Route path="/usuarios" element={
             currentUser?.role === 'admin'
