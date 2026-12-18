@@ -19,7 +19,7 @@ HTTPS, transcrição, ata e WhatsApp não foram implementados, conforme a tarefa
 
 ## Riscos e questões
 
-- Os pedaços ainda não enviados ficam somente na memória da página. Fechar o navegador, perder energia ou reiniciar o aparelho pode perdê-los. Ao cair a rede, deixe a página aberta até o envio terminar.
+- Desde a rodada 2, os pedaços ainda não enviados são guardados no navegador para recuperação no mesmo aparelho e usuário. Não limpe os dados do navegador antes da recuperação.
 - Uma interrupção durante o envio SMTP pode deixar dúvida sobre a entrega. Antes de preparar outro envio após erro, verifique se o destinatário recebeu a mensagem.
 - O microfone exige HTTPS ou localhost. As opções para acesso na rede e a ressalva de segurança estão no guia de gravação.
 - Faça cópias de segurança da pasta de documentos e monitore seu espaço: as gravações não expiram automaticamente.
@@ -28,3 +28,12 @@ HTTPS, transcrição, ata e WhatsApp não foram implementados, conforme a tarefa
 ## Atualização do servidor
 
 Depois de juntar as alterações, executar `git pull`, `npm install`, `compilar.bat`, reiniciar `iniciar.bat` e apertar F5 nos navegadores. O `npm install` instalará o Nodemailer necessário ao envio de e-mail.
+
+## Rodada 2
+
+- Os pedaços de áudio são gerados a cada cinco segundos, guardados no navegador antes do envio e removidos somente após confirmação do servidor. Ao reabrir Reuniões no mesmo aparelho e usuário, é possível enviar ou descartar partes pendentes. Se a reunião já foi finalizada, as partes ficam guardadas e a tela pede que um administrador seja avisado.
+- Envios de e-mail interrompidos passam a ser marcados como incertos após dois minutos. O reenvio é manual e confirmado; a fila registra quem reenviou e quando. Há um identificador para cada envio e cópia oculta configurável para o remetente, ativada por padrão.
+- A tela de reuniões foi dividida em componentes menores e a fila local foi separada dos adaptadores de armazenamento e rede. Os guias foram atualizados.
+- Verificação: `npm test` passou com 204 testes; `cd client && npm run build` concluiu. Não foram instaladas dependências nem usados serviços externos.
+- Não foram realizados testes manuais em tablets, microfones reais ou com servidor SMTP real. HTTPS, transcrição e ata continuam fora do escopo.
+- Riscos: os dados locais podem ser perdidos se forem apagados, se o navegador remover seu armazenamento ou se o aparelho falhar antes de concluir a gravação local. Em condições normais, o trecho ainda em gravação pode chegar a cinco segundos; atrasos do navegador ou falta de espaço podem aumentar a perda. Um envio SMTP ainda em andamento depois do prazo pode concluir após ser marcado como incerto; confira a caixa de enviados e o destinatário antes de confirmar um reenvio.
