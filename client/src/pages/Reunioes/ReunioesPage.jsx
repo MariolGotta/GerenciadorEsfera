@@ -1,6 +1,10 @@
 import { useState, useEffect, useRef } from 'react'
 import api from '../../api'
+import { criarFilaLocal } from '../../utils/filaLocal'
+import { armazenamentoReunioes } from '../../utils/armazenamentoReunioes'
+import { redeReunioes } from '../../utils/redeReunioes'
 
+const filaLocal = criarFilaLocal(armazenamentoReunioes, redeReunioes)
 const token = () => localStorage.getItem('esfera_token')
 const urlArquivo = (id, tipo) => `/api/reunioes/${id}/${tipo}?token=${encodeURIComponent(token())}`
 const relogio = (n) =>
@@ -8,6 +12,8 @@ const relogio = (n) =>
 export default function ReunioesPage({ currentUser, addToast }) {
   const [lista, setLista] = useState([]),
     [clientes, setClientes] = useState([])
+  const [interrompidas, setInterrompidas] = useState([])
+  const [recuperando, setRecuperando] = useState(false)
   const [iniciando, setIniciando] = useState(false)
   const [abrir, setAbrir] = useState(false),
     [consentimento, setConsentimento] = useState(false)
@@ -29,6 +35,7 @@ export default function ReunioesPage({ currentUser, addToast }) {
       .catch((e) => addToast(e.message, 'error'))
   useEffect(() => {
     carregar()
+    verificarInterrompidas()
     api
       .get('/clients')
       .then((r) => setClientes(r.data))
@@ -85,45 +92,81 @@ export default function ReunioesPage({ currentUser, addToast }) {
     },
     []
   )
+  const verificarInterrompidas = async () => {
+    try {
+      const partes = await armazenamentoReunioes.listar()
+      const ids = [...new Set(partes.filter((p) => p.usuarioId === currentUser.id).map((p) => p.reuniaoId))]
+      const avisos = []
+      for (const id of ids) {
+        const reuniao = await redeReunioes.consultar(id)
+        if (reuniao.iniciada_por !== currentUser.id) continue
+        const pendentes = partes.filter((p) => p.reuniaoId === id && p.parte >= reuniao.proxima_parte)
+        if (pendentes.length && ['gravando', 'gravada'].includes(reuniao.status)) {
+          avisos.push({ id, quantidade: pendentes.length })
+        }
+      }
+      setInterrompidas(avisos)
+    } catch (_) {
+      addToast('Não foi possível verificar as gravações guardadas neste aparelho.', 'error')
+    }
+  }
+  const recuperar = async (id) => {
+    setRecuperando(true)
+    try {
+      const resultado = await filaLocal.enviar(id)
+      if (resultado.finalizada) {
+        addToast('A reunião já foi finalizada. Os pedaços estão guardados; avise um administrador.', 'error')
+      } else {
+        await api.post(`/reunioes/${id}/finalizar`)
+        addToast('Gravação recuperada e enviada.', 'success')
+      }
+      await verificarInterrompidas()
+      carregar()
+    } catch (erro) {
+      addToast(erro.message, 'error')
+    } finally {
+      setRecuperando(false)
+    }
+  }
+  const descartar = async (id) => {
+    if (!window.confirm('Descartar os pedaços guardados neste aparelho? Esta ação não pode ser desfeita.')) return
+    try {
+      await filaLocal.descartar(id)
+      await verificarInterrompidas()
+    } catch (_) {
+      addToast('Não foi possível descartar os pedaços.', 'error')
+    }
+  }
   const enviarFila = async () => {
     const e = estado.current
-    if (e.enviando) return
+    if (e.enviando || !e.ativo) return
     e.enviando = true
-    while (e.fila.length) {
-      const atual = e.fila[0]
-      try {
-        const r = await fetch(`/api/reunioes/${e.id}/audio?parte=${atual.parte}`, {
-          method: 'PUT',
-          headers: { Authorization: `Bearer ${token()}`, 'Content-Type': e.tipo },
-          body: atual.blob
-        })
-        if (r.status === 409) {
-          const resposta = await r.json()
-          if (resposta.parte_esperada === atual.parte + 1) {
-            e.fila.shift()
-            setPendentes(e.fila.length)
-            continue
-          }
-        }
-        if (!r.ok) throw new Error('Falha no envio')
-        e.fila.shift()
-        setPendentes(e.fila.length)
-      } catch (_) {
-        await new Promise((resolve) => setTimeout(resolve, 3000))
+    try {
+      await e.salvando
+      const resultado = await filaLocal.enviar(e.id)
+      setPendentes((await filaLocal.listar(e.id)).length)
+      if (resultado.finalizada) {
+        addToast('A reunião já foi finalizada. Os pedaços estão guardados; avise um administrador.', 'error')
+        e.ativo = false
+        setGravando(false)
+        setFinalizando(false)
+        await verificarInterrompidas()
+        return
       }
-    }
-    e.enviando = false
-    if (e.encerrado && e.ativo) {
-      try {
+      await e.salvando
+      if (e.encerrado && (await filaLocal.listar(e.id)).length === 0) {
         await api.post(`/reunioes/${e.id}/finalizar`)
         e.ativo = false
         setGravando(false)
         setFinalizando(false)
         setResumo('Reunião gravada e guardada no servidor.')
         carregar()
-      } catch (_) {
-        setTimeout(enviarFila, 3000)
       }
+    } catch (_) {
+      if (e.ativo) setTimeout(enviarFila, 3000)
+    } finally {
+      e.enviando = false
+      if (e.ativo && e.encerrado) setTimeout(enviarFila, 3000)
     }
   }
   const iniciar = async () => {
@@ -159,7 +202,7 @@ export default function ReunioesPage({ currentUser, addToast }) {
         id: data.id,
         recorder,
         stream,
-        fila: [],
+        salvando: Promise.resolve(),
         enviando: false,
         encerrado: false,
         parte: 0,
@@ -170,9 +213,26 @@ export default function ReunioesPage({ currentUser, addToast }) {
       estado.current = e
       recorder.ondataavailable = (event) => {
         if (event.data.size) {
-          e.fila.push({ parte: e.parte++, blob: event.data })
-          setPendentes(e.fila.length)
-          enviarFila()
+          const parte = {
+            reuniaoId: e.id,
+            usuarioId: currentUser.id,
+            parte: e.parte++,
+            tipo: e.tipo,
+            blob: event.data
+          }
+          e.salvando = e.salvando.then(async () => {
+            for (;;) {
+              try {
+                await filaLocal.guardar(parte)
+                break
+              } catch (_) {
+                addToast('Não foi possível guardar o áudio neste aparelho. Tentando novamente.', 'error')
+                await new Promise((resolve) => setTimeout(resolve, 3000))
+              }
+            }
+            setPendentes((await filaLocal.listar(e.id)).length)
+          })
+          e.salvando.then(enviarFila)
         }
       }
       recorder.onstop = () => {
@@ -182,7 +242,7 @@ export default function ReunioesPage({ currentUser, addToast }) {
         e.contexto?.close()
         enviarFila()
       }
-      recorder.start(10000)
+      recorder.start(5000)
       setAbrir(false)
       setGravando(true)
       setSegundos(0)
@@ -256,6 +316,19 @@ export default function ReunioesPage({ currentUser, addToast }) {
     <div className="p-6 max-w-4xl mx-auto space-y-4">
       <h1 className="text-2xl font-bold">Reuniões</h1>
       {resumo && <p>{resumo}</p>}
+      {interrompidas.map((r) => (
+        <div className="card card-body space-y-2" key={r.id}>
+          <p>Há uma gravação interrompida (reunião {r.id}, {r.quantidade} pedaços não enviados). Enviar o que falta?</p>
+          <div>
+            <button className="btn-primary mr-2" disabled={recuperando} onClick={() => recuperar(r.id)}>
+              Enviar agora
+            </button>
+            <button className="btn-secondary" disabled={recuperando} onClick={() => descartar(r.id)}>
+              Descartar
+            </button>
+          </div>
+        </div>
+      ))}
       <button className="btn-primary" onClick={() => setAbrir(true)}>
         Iniciar reunião
       </button>
