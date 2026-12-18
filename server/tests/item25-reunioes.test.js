@@ -30,3 +30,16 @@ test('partes em ordem, permissões, Range e exclusão', async () => {
   assert.equal((await bin('GET',url,admin)).status,404)
   h.db.updateAppUser(adminId,{role:'employee'}); assert.equal((await bin('GET',url,admin)).status,403)
 })
+test('PDF verdadeiro, diretório próprio e reunião abandonada', async () => {
+  const form = new FormData(); form.set('consentimento','true'); form.set('pdf',new Blob(['%PDF-1.4\nconteudo inventado'],{type:'application/pdf'}),'original.pdf')
+  let r = await bin('POST','/api/reunioes',funcionario,form); assert.equal(r.status,201)
+  const novo = (await r.json()).id
+  const row = h.db.getDb().prepare('SELECT * FROM reunioes WHERE id=?').get(novo)
+  assert.equal(row.pdf_arquivo,path.join('reunioes',String(novo),'projeto.pdf'))
+  assert.equal(fs.readFileSync(path.join(h.docsDir,row.pdf_arquivo),'utf8').startsWith('%PDF'),true)
+  assert.equal((await bin('GET',`/api/reunioes/${novo}/pdf`,outro)).status,403)
+  assert.equal((await bin('GET',`/api/reunioes/${novo}/pdf`,funcionario)).status,200)
+  h.db.getDb().prepare("UPDATE reunioes SET iniciada_em=datetime('now','localtime','-13 hours') WHERE id=?").run(novo)
+  r = await h.request('GET','/api/reunioes',{token:funcionario}); assert.equal(r.status,200)
+  assert.equal(h.db.getDb().prepare('SELECT status FROM reunioes WHERE id=?').get(novo).status,'gravada')
+})

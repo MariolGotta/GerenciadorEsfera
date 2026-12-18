@@ -18,7 +18,7 @@ function pasta(id, criar = false) {
   const dir = path.join(realRaiz, String(id))
   if (criar) fs.mkdirSync(dir, { recursive: true })
   const realDir = fs.realpathSync(dir)
-  if (!dentro(realRaiz, realDir)) throw Error('Pasta inválida')
+  if (!dentro(realRaiz, realDir) || path.relative(dir, realDir)) throw Error('Pasta inválida')
   return realDir
 }
 function arquivo(row, campo) {
