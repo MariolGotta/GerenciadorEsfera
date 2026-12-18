@@ -79,12 +79,14 @@ function configuracao() {
     return null
   return { host, port, secure: secure === 'true', auth: { user, pass }, from }
 }
-async function enviar(p) {
+async function enviar(p, { messageId, copia = false } = {}) {
   const config = configuracao()
   if (!config) throw new Error('Configure o e-mail em Configurações')
   const { from, ...opcoes } = config
   await criarTransporte(opcoes).sendMail({
     from,
+    messageId,
+    bcc: copia && db.getSetting('smtp_copia_para_remetente') !== 'false' ? from : undefined,
     to: p.para,
     cc: p.cc || [],
     subject: p.assunto,

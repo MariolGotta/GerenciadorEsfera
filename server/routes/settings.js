@@ -56,10 +56,22 @@ router.get('/', (req, res) => {
 
 // PUT /api/settings — somente owner
 router.put('/', (req, res) => {
-  if (req.user?.role !== 'owner' && !(req.user?.role === 'admin' && Object.keys(req.body || {}).every(k => ['smtp_host','smtp_port','smtp_secure','smtp_user','smtp_pass','smtp_from','aprovacao_quem'].includes(k)))) return res.status(403).json({ error: 'Acesso restrito ao Owner.' })
+  const camposSmtp = [
+    'smtp_host', 'smtp_port', 'smtp_secure', 'smtp_user', 'smtp_pass', 'smtp_from',
+    'smtp_copia_para_remetente', 'aprovacao_quem'
+  ]
+  const adminSmtp = req.user?.role === 'admin' &&
+    Object.keys(req.body || {}).every((chave) => camposSmtp.includes(chave))
+  if (req.user?.role !== 'owner' && !adminSmtp) {
+    return res.status(403).json({ error: 'Acesso restrito ao Owner.' })
+  }
   try {
     const data = req.body
     if (data.aprovacao_quem !== undefined && !['todos', 'administradores'].includes(data.aprovacao_quem)) return res.status(400).json({ error: 'Escolha de aprovação inválida.' })
+    if (data.smtp_copia_para_remetente !== undefined &&
+        !['true', 'false'].includes(data.smtp_copia_para_remetente)) {
+      return res.status(400).json({ error: 'Opção de cópia inválida.' })
+    }
     const erroObras = validarObras(data)
     if (erroObras) return res.status(400).json({ error: erroObras })
     for (const [key, value] of Object.entries(data)) {

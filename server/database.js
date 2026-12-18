@@ -33,6 +33,7 @@ function initialize() {
   db.pragma('foreign_keys = ON')
   createTables()
   limparObrasSsoLog()
+  marcarEnviosIncertos()
 
   // Ensure docs folder exists
   const docsPath = getDocsPath()
@@ -181,7 +182,7 @@ function createTables() {
     CREATE TABLE IF NOT EXISTS fila_aprovacao (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       tipo TEXT NOT NULL CHECK (tipo = 'email'),
-      status TEXT NOT NULL DEFAULT 'pendente' CHECK (status IN ('pendente','aprovado','enviado','rejeitado','erro')),
+      status TEXT NOT NULL DEFAULT 'pendente' CHECK (status IN ('pendente','aprovado','enviando','incerto','enviado','rejeitado','erro')),
       titulo TEXT NOT NULL,
       payload TEXT NOT NULL,
       cliente_id INTEGER REFERENCES clients(id),
@@ -194,6 +195,48 @@ function createTables() {
       erro TEXT,
       motivo_rejeicao TEXT
     )
+  `)
+
+  // SQLite não permite alterar o CHECK diretamente; recria a tabela preservando os registros.
+  const definicaoFila = db.prepare(
+    "SELECT sql FROM sqlite_master WHERE type='table' AND name='fila_aprovacao'"
+  ).get().sql
+  if (!definicaoFila.includes("'enviando'")) {
+    const novaDefinicao = definicaoFila
+      .replace(/CREATE TABLE (?:IF NOT EXISTS )?[\"`\[]?fila_aprovacao[\"`\]]?/i, 'CREATE TABLE fila_aprovacao_nova')
+      .replace("'pendente','aprovado','enviado','rejeitado','erro'", "'pendente','aprovado','enviando','incerto','enviado','rejeitado','erro'")
+    if (novaDefinicao === definicaoFila || !novaDefinicao.includes("'enviando'")) {
+      throw new Error('Não foi possível atualizar a fila de aprovação.')
+    }
+    const objetos = db.prepare(`
+      SELECT sql FROM sqlite_master WHERE tbl_name='fila_aprovacao'
+      AND sql IS NOT NULL AND type IN ('index','trigger')
+    `).all()
+    db.transaction(() => {
+      db.exec(novaDefinicao)
+      db.exec('INSERT INTO fila_aprovacao_nova SELECT * FROM fila_aprovacao')
+      db.exec('DROP TABLE fila_aprovacao')
+      db.exec('ALTER TABLE fila_aprovacao_nova RENAME TO fila_aprovacao')
+      for (const objeto of objetos) db.exec(objeto.sql)
+    })()
+  }
+  const filaCols = db.prepare('PRAGMA table_info(fila_aprovacao)').all().map((c) => c.name)
+  if (!filaCols.includes('message_id')) {
+    db.exec('ALTER TABLE fila_aprovacao ADD COLUMN message_id TEXT')
+  }
+  if (!filaCols.includes('envio_iniciado_em')) {
+    db.exec('ALTER TABLE fila_aprovacao ADD COLUMN envio_iniciado_em TEXT')
+  }
+  if (!filaCols.includes('reenviado_por')) {
+    db.exec('ALTER TABLE fila_aprovacao ADD COLUMN reenviado_por INTEGER REFERENCES app_users(id)')
+  }
+  if (!filaCols.includes('reenviado_em')) {
+    db.exec('ALTER TABLE fila_aprovacao ADD COLUMN reenviado_em TEXT')
+  }
+  db.exec(`
+    UPDATE fila_aprovacao SET status='incerto',
+      erro='Envio interrompido: confira a caixa de enviados da conta de e-mail antes de reenviar.'
+    WHERE status='aprovado'
   `)
 
   db.exec(`
@@ -553,6 +596,14 @@ function getSetting(key) {
   return row ? row.value : null
 }
 
+function marcarEnviosIncertos() {
+  db.prepare(`
+    UPDATE fila_aprovacao
+    SET status='incerto', erro='Envio interrompido: confira a caixa de enviados da conta de e-mail antes de reenviar.'
+    WHERE status='enviando' AND envio_iniciado_em <= datetime('now','localtime','-2 minutes')
+  `).run()
+}
+
 function enfileirarEmail({ titulo, payload, cliente_id, origem, criado_por }) {
   const result = db.prepare(`
     INSERT INTO fila_aprovacao (tipo, titulo, payload, cliente_id, origem, criado_por)
@@ -607,7 +658,7 @@ module.exports = {
   insertDocument, listDocuments, deleteDocument,
   // settings
   getSetting, setSetting, getAllSettings,
-  enfileirarEmail,
+  enfileirarEmail, marcarEnviosIncertos,
   // app users
   listAppUsers, getAppUser, getAppUserByUsername,
   countAdminUsers, countAllUsers,

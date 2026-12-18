@@ -1,4 +1,5 @@
 const express = require('express')
+const { randomUUID } = require('crypto')
 const db = require('../database')
 const email = require('../email')
 const router = express.Router()
@@ -14,8 +15,9 @@ function apresentar(row) {
 router.get('/permissao', (req, res) => res.json({ pode_aprovar: podeAprovar(req) }))
 router.get('/', (req, res) => {
   if (!podeAprovar(req)) return res.status(403).json({ error: 'Sem permissão para ver a fila de aprovação.' })
+  db.marcarEnviosIncertos()
   const status = req.query.status
-  if (status && !['pendente', 'aprovado', 'enviado', 'rejeitado', 'erro'].includes(status))
+  if (status && !['pendente', 'aprovado', 'enviando', 'incerto', 'enviado', 'rejeitado', 'erro'].includes(status))
     return res.status(400).json({ error: 'Status inválido' })
   const sql = `SELECT * FROM fila_aprovacao ${status ? 'WHERE status = ?' : ''} ORDER BY status != 'pendente', id DESC`
   res.json((status ? consulta().prepare(sql).all(status) : consulta().prepare(sql).all()).map(apresentar))
@@ -61,37 +63,49 @@ router.post('/', (req, res) => {
   const id = db.enfileirarEmail({ titulo, payload, cliente_id, origem, criado_por: req.user.userId })
   res.status(201).json({ id })
 })
-router.post('/:id/aprovar', async (req, res) => {
+async function enviarItem(req, res, reenvio) {
   if (!podeAprovar(req)) return res.status(403).json({ error: 'Sem permissão para aprovar.' })
   if (req.body?.confirmo !== true) return res.status(400).json({ error: 'Confirme o envio.' })
+  db.marcarEnviosIncertos()
   const row = item(req.params.id)
   if (!row) return res.status(404).json({ error: 'Item não encontrado' })
-  if (row.status !== 'pendente') return res.status(409).json({ error: 'Item já decidido.' })
-  const payload = JSON.parse(row.payload),
-    erro = email.validarPayload(payload, true)
+  const permitidos = reenvio ? ['incerto', 'erro'] : ['pendente']
+  if (!permitidos.includes(row.status)) return res.status(409).json({ error: 'Item não pode ser enviado.' })
+  const payload = JSON.parse(row.payload)
+  const erro = email.validarPayload(payload, true)
   if (erro) return res.status(400).json({ error: erro })
   if (!email.configuracao()) return res.status(400).json({ error: 'Configure o e-mail em Configurações' })
-  const alterado = consulta()
-    .prepare(
-      "UPDATE fila_aprovacao SET status='aprovado', decidido_por=?, decidido_em=datetime('now','localtime') WHERE id=? AND status='pendente'"
-    )
-    .run(req.user.userId, row.id)
+  const messageId = `<${randomUUID()}@esfera.local>`
+  const alterado = consulta().prepare(`
+    UPDATE fila_aprovacao
+    SET status='enviando', message_id=?, envio_iniciado_em=datetime('now','localtime'),
+        decidido_por=CASE WHEN ? THEN decidido_por ELSE ? END,
+        decidido_em=CASE WHEN ? THEN decidido_em ELSE datetime('now','localtime') END,
+        reenviado_por=CASE WHEN ? THEN ? ELSE reenviado_por END,
+        reenviado_em=CASE WHEN ? THEN datetime('now','localtime') ELSE reenviado_em END,
+        erro=NULL
+    WHERE id=? AND status=?
+  `).run(messageId, reenvio ? 1 : 0, req.user.userId, reenvio ? 1 : 0,
+    reenvio ? 1 : 0, req.user.userId, reenvio ? 1 : 0, row.id, row.status)
   if (!alterado.changes) return res.status(409).json({ error: 'Item já decidido.' })
   try {
-    await email.enviar(payload)
-    consulta()
-      .prepare(
-        "UPDATE fila_aprovacao SET status='enviado', enviado_em=datetime('now','localtime') WHERE id=?"
-      )
-      .run(row.id)
+    await email.enviar(payload, { messageId, copia: true })
+    const salvo = consulta().prepare(`
+      UPDATE fila_aprovacao SET status='enviado', enviado_em=datetime('now','localtime')
+      WHERE id=? AND status='enviando' AND message_id=?
+    `).run(row.id, messageId)
+    if (!salvo.changes) return res.status(409).json({ error: 'Confira a situação do envio na fila.' })
     res.json({ sucesso: true })
   } catch (_) {
-    consulta()
-      .prepare("UPDATE fila_aprovacao SET status='erro', erro='Não foi possível enviar o e-mail.' WHERE id=?")
-      .run(row.id)
+    consulta().prepare(`
+      UPDATE fila_aprovacao SET status='erro', erro='Não foi possível enviar o e-mail.'
+      WHERE id=? AND status='enviando' AND message_id=?
+    `).run(row.id, messageId)
     res.status(502).json({ error: 'Não foi possível enviar o e-mail.' })
   }
-})
+}
+router.post('/:id/aprovar', (req, res) => enviarItem(req, res, false))
+router.post('/:id/reenviar', (req, res) => enviarItem(req, res, true))
 router.post('/:id/rejeitar', (req, res) => {
   if (!podeAprovar(req)) return res.status(403).json({ error: 'Sem permissão para rejeitar.' })
   const motivo = req.body?.motivo || ''

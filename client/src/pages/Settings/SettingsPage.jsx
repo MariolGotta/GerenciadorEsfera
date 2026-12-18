@@ -21,7 +21,7 @@ export default function SettingsPage({ addToast, currentUser }) {
   const [emailTeste, setEmailTeste] = useState('')
   const salvarSmtp = async () => {
     try {
-      const campos = ['smtp_host','smtp_port','smtp_secure','smtp_user','smtp_pass','smtp_from','aprovacao_quem']
+      const campos = ['smtp_host','smtp_port','smtp_secure','smtp_user','smtp_pass','smtp_from','smtp_copia_para_remetente','aprovacao_quem']
       const data = Object.fromEntries(campos.filter(k => settings[k] !== undefined).map(k => [k, settings[k]]))
       await api.put('/settings', data)
       setSettings(s => ({ ...s, smtp_pass:'', smtp_pass_set:!!(s.smtp_pass || s.smtp_pass_set) }))
@@ -200,6 +200,14 @@ export default function SettingsPage({ addToast, currentUser }) {
         {isAdmin && <div className="card"><div className="card-header"><h2 className="font-semibold">E-mail de envio (SMTP)</h2></div><div className="card-body space-y-3">
           {[['smtp_host','Servidor'],['smtp_port','Porta'],['smtp_user','Usuário'],['smtp_pass','Senha'],['smtp_from','E-mail remetente']].map(([k,label]) => <div key={k}><label className="label">{label}</label><input className="input" type={k === 'smtp_pass' ? 'password' : 'text'} value={settings[k] || ''} placeholder={k === 'smtp_pass' && settings.smtp_pass_set ? 'Configurada — deixe em branco para manter' : ''} onChange={e => set(k,e.target.value)} /></div>)}
           <label className="block"><input type="checkbox" checked={settings.smtp_secure === 'true'} onChange={e => set('smtp_secure', String(e.target.checked))} /> Conexão segura</label>
+          <label className="block">
+            <input
+              type="checkbox"
+              checked={settings.smtp_copia_para_remetente !== 'false'}
+              onChange={e => set('smtp_copia_para_remetente', String(e.target.checked))}
+            />{' '}
+            Enviar cópia oculta para o remetente
+          </label>
           <label className="label">Quem pode aprovar</label><select className="input" value={settings.aprovacao_quem || 'administradores'} onChange={e => set('aprovacao_quem',e.target.value)}><option value="administradores">Administradores</option><option value="todos">Todos os funcionários</option></select>
           <button className="btn-primary" onClick={salvarSmtp}>Salvar e-mail</button>
           <label className="label">Endereço para teste</label><input className="input" type="email" value={emailTeste} onChange={e => setEmailTeste(e.target.value)} /><button className="btn-secondary" onClick={async () => { try { await api.post('/aprovacoes/teste', { para:emailTeste }); addToast('E-mail de teste enviado.', 'success') } catch(e) { addToast(e.message, 'error') } }}>Enviar e-mail de teste</button>

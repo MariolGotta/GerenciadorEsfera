@@ -25,7 +25,7 @@ export default function AprovacoesPage({ addToast }) {
       setConfirmando(false)
       setMotivo('')
       await carregar()
-      addToast(acao === 'aprovar' ? 'E-mail enviado.' : 'Item rejeitado.', 'success')
+      addToast(acao === 'rejeitar' ? 'Item rejeitado.' : 'E-mail enviado.', 'success')
     } catch (e) {
       addToast(e.message, 'error')
       await carregar()
@@ -74,6 +74,12 @@ export default function AprovacoesPage({ addToast }) {
           <p>
             <strong>Anexos:</strong> {(p.anexos || []).join(', ') || 'Nenhum'}
           </p>
+          {selecionado.erro && <p>{selecionado.erro}</p>}
+          {permissao && ['incerto', 'erro'].includes(selecionado.status) && (
+            <button className="btn-primary" onClick={() => setConfirmando(true)}>
+              Reenviar e-mail
+            </button>
+          )}
           {permissao && selecionado.status === 'pendente' && (
             <>
               <button className="btn-primary mr-2" onClick={() => setConfirmando(true)}>
@@ -103,7 +109,11 @@ export default function AprovacoesPage({ addToast }) {
             aria-modal="true"
             className="bg-white rounded p-6 max-w-xl w-full max-h-[85vh] overflow-auto space-y-4"
           >
-            <h2 className="font-bold text-lg">Deseja realmente enviar este e-mail?</h2>
+            <h2 className="font-bold text-lg">
+              {selecionado.status === 'incerto'
+                ? 'O cliente pode já ter recebido este e-mail. Deseja enviar de novo?'
+                : 'Deseja realmente enviar este e-mail?'}
+            </h2>
             <p>
               <strong>Para:</strong> {[...p.para, ...(p.cc || [])].join(', ')}
             </p>
@@ -123,7 +133,7 @@ export default function AprovacoesPage({ addToast }) {
             <button
               className="btn-primary mr-2"
               disabled={ocupado}
-              onClick={() => decidir('aprovar', { confirmo: true })}
+              onClick={() => decidir(selecionado.status === 'pendente' ? 'aprovar' : 'reenviar', { confirmo: true })}
             >
               Sim, enviar
             </button>
