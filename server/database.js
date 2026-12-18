@@ -177,6 +177,25 @@ function createTables() {
   const appUserCols = db.prepare("PRAGMA table_info(app_users)").all().map(c => c.name)
   if (!appUserCols.includes('obras_login')) db.exec("ALTER TABLE app_users ADD COLUMN obras_login TEXT")
 
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS fila_aprovacao (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      tipo TEXT NOT NULL CHECK (tipo = 'email'),
+      status TEXT NOT NULL DEFAULT 'pendente' CHECK (status IN ('pendente','aprovado','enviado','rejeitado','erro')),
+      titulo TEXT NOT NULL,
+      payload TEXT NOT NULL,
+      cliente_id INTEGER REFERENCES clients(id),
+      origem TEXT,
+      criado_por INTEGER NOT NULL REFERENCES app_users(id),
+      criado_em TEXT DEFAULT (datetime('now','localtime')),
+      decidido_por INTEGER REFERENCES app_users(id),
+      decidido_em TEXT,
+      enviado_em TEXT,
+      erro TEXT,
+      motivo_rejeicao TEXT
+    )
+  `)
+
   // Registro de cada ticket do login único emitido para o Esfera Obras
   db.exec(`
     CREATE TABLE IF NOT EXISTS obras_sso_log (
@@ -509,6 +528,14 @@ function getSetting(key) {
   return row ? row.value : null
 }
 
+function enfileirarEmail({ titulo, payload, cliente_id, origem, criado_por }) {
+  const result = db.prepare(`
+    INSERT INTO fila_aprovacao (tipo, titulo, payload, cliente_id, origem, criado_por)
+    VALUES ('email', ?, ?, ?, ?, ?)
+  `).run(titulo, JSON.stringify(payload), cliente_id || null, origem || null, criado_por)
+  return result.lastInsertRowid
+}
+
 function setSetting(key, value) {
   db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').run(key, String(value ?? ''))
 }
@@ -555,6 +582,7 @@ module.exports = {
   insertDocument, listDocuments, deleteDocument,
   // settings
   getSetting, setSetting, getAllSettings,
+  enfileirarEmail,
   // app users
   listAppUsers, getAppUser, getAppUserByUsername,
   countAdminUsers, countAllUsers,
