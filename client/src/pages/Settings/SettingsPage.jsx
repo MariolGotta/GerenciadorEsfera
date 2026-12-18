@@ -21,7 +21,10 @@ export default function SettingsPage({ addToast, currentUser }) {
   const [emailTeste, setEmailTeste] = useState('')
   const salvarSmtp = async () => {
     try {
-      const campos = ['smtp_host','smtp_port','smtp_secure','smtp_user','smtp_pass','smtp_from','smtp_copia_para_remetente','aprovacao_quem']
+      const campos = [
+        'smtp_host', 'smtp_port', 'smtp_secure', 'smtp_user', 'smtp_pass', 'smtp_from',
+        'smtp_copia_para_remetente', 'aprovacao_quem'
+      ]
       const data = Object.fromEntries(campos.filter(k => settings[k] !== undefined).map(k => [k, settings[k]]))
       await api.put('/settings', data)
       setSettings(s => ({ ...s, smtp_pass:'', smtp_pass_set:!!(s.smtp_pass || s.smtp_pass_set) }))

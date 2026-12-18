@@ -182,7 +182,8 @@ function createTables() {
     CREATE TABLE IF NOT EXISTS fila_aprovacao (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       tipo TEXT NOT NULL CHECK (tipo = 'email'),
-      status TEXT NOT NULL DEFAULT 'pendente' CHECK (status IN ('pendente','aprovado','enviando','incerto','enviado','rejeitado','erro')),
+      status TEXT NOT NULL DEFAULT 'pendente'
+        CHECK (status IN ('pendente','aprovado','enviando','incerto','enviado','rejeitado','erro')),
       titulo TEXT NOT NULL,
       payload TEXT NOT NULL,
       cliente_id INTEGER REFERENCES clients(id),
@@ -204,7 +205,10 @@ function createTables() {
   if (!definicaoFila.includes("'enviando'")) {
     const novaDefinicao = definicaoFila
       .replace(/CREATE TABLE (?:IF NOT EXISTS )?[\"`\[]?fila_aprovacao[\"`\]]?/i, 'CREATE TABLE fila_aprovacao_nova')
-      .replace("'pendente','aprovado','enviado','rejeitado','erro'", "'pendente','aprovado','enviando','incerto','enviado','rejeitado','erro'")
+      .replace(
+        "'pendente','aprovado','enviado','rejeitado','erro'",
+        "'pendente','aprovado','enviando','incerto','enviado','rejeitado','erro'"
+      )
     if (novaDefinicao === definicaoFila || !novaDefinicao.includes("'enviando'")) {
       throw new Error('Não foi possível atualizar a fila de aprovação.')
     }
@@ -599,7 +603,8 @@ function getSetting(key) {
 function marcarEnviosIncertos() {
   db.prepare(`
     UPDATE fila_aprovacao
-    SET status='incerto', erro='Envio interrompido: confira a caixa de enviados da conta de e-mail antes de reenviar.'
+    SET status='incerto',
+      erro='Envio interrompido: confira a caixa de enviados da conta de e-mail antes de reenviar.'
     WHERE status='enviando' AND envio_iniciado_em <= datetime('now','localtime','-2 minutes')
   `).run()
 }

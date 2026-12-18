@@ -63,7 +63,9 @@ test('envio interrompido fica incerto e só é reenviado com confirmação', asy
   await iniciado
   assert.equal(mensagem.bcc, 'remetente@example.test')
   assert.match(mensagem.messageId, /^<.+@esfera\.local>$/)
-  h.db.getDb().prepare("UPDATE fila_aprovacao SET envio_iniciado_em=datetime('now','localtime','-3 minutes') WHERE id=?").run(id)
+  h.db.getDb().prepare(`
+    UPDATE fila_aprovacao SET envio_iniciado_em=datetime('now','localtime','-3 minutes') WHERE id=?
+  `).run(id)
   const lista = await h.request('GET', '/api/aprovacoes?status=incerto', { token: admin })
   assert.equal(lista.json[0].id, id)
   assert.match(lista.json[0].erro, /confira a caixa de enviados/)
@@ -85,6 +87,40 @@ test('envio interrompido fica incerto e só é reenviado com confirmação', asy
   assert.equal(chamadas, 2)
   liberar()
   assert.equal((await primeira).status, 409)
+})
+
+test('cópia pode ser desligada e não acompanha e-mail de teste', async () => {
+  const mensagens = []
+  email.setCriarTransporte(() => ({
+    async sendMail(dados) {
+      mensagens.push(dados)
+    }
+  }))
+  h.db.setSetting('smtp_copia_para_remetente', 'false')
+  const payload = {
+    para: ['cliente@example.test'],
+    cc: [],
+    assunto: 'Teste sem cópia',
+    corpo_texto: 'Mensagem inventada',
+    anexos: []
+  }
+  const criado = await h.request('POST', '/api/aprovacoes', {
+    token: funcionario,
+    body: { titulo: 'Outro teste', payload }
+  })
+  const enviado = await h.request('POST', `/api/aprovacoes/${criado.json.id}/aprovar`, {
+    token: admin,
+    body: { confirmo: true }
+  })
+  assert.equal(enviado.status, 200)
+  assert.equal(mensagens[0].bcc, undefined)
+  h.db.setSetting('smtp_copia_para_remetente', 'true')
+  const teste = await h.request('POST', '/api/aprovacoes/teste', {
+    token: admin,
+    body: { para: 'teste@example.test' }
+  })
+  assert.equal(teste.status, 200)
+  assert.equal(mensagens[1].bcc, undefined)
 })
 
 test('migração preserva itens e marca aprovação antiga como incerta', () => {

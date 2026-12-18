@@ -17,7 +17,8 @@ router.get('/', (req, res) => {
   if (!podeAprovar(req)) return res.status(403).json({ error: 'Sem permissão para ver a fila de aprovação.' })
   db.marcarEnviosIncertos()
   const status = req.query.status
-  if (status && !['pendente', 'aprovado', 'enviando', 'incerto', 'enviado', 'rejeitado', 'erro'].includes(status))
+  const estados = ['pendente', 'aprovado', 'enviando', 'incerto', 'enviado', 'rejeitado', 'erro']
+  if (status && !estados.includes(status))
     return res.status(400).json({ error: 'Status inválido' })
   const sql = `SELECT * FROM fila_aprovacao ${status ? 'WHERE status = ?' : ''} ORDER BY status != 'pendente', id DESC`
   res.json((status ? consulta().prepare(sql).all(status) : consulta().prepare(sql).all()).map(apresentar))
