@@ -8,6 +8,7 @@ function item(id) { return consulta().prepare('SELECT * FROM fila_aprovacao WHER
 function apresentar(row) { return { ...row, payload: JSON.parse(row.payload) } }
 router.get('/permissao', (req, res) => res.json({ pode_aprovar: podeAprovar(req) }))
 router.get('/', (req, res) => {
+  if (!podeAprovar(req)) return res.status(403).json({ error: 'Sem permissão para ver a fila de aprovação.' })
   const status = req.query.status
   if (status && !['pendente','aprovado','enviado','rejeitado','erro'].includes(status)) return res.status(400).json({ error: 'Status inválido' })
   const sql = `SELECT * FROM fila_aprovacao ${status ? 'WHERE status = ?' : ''} ORDER BY status != 'pendente', id DESC`
@@ -22,6 +23,7 @@ router.post('/teste', async (req, res) => {
   try { await email.enviar(p); res.json({ sucesso: true }) } catch (_) { res.status(502).json({ error: 'Não foi possível enviar o e-mail de teste.' }) }
 })
 router.get('/:id', (req, res) => {
+  if (!podeAprovar(req)) return res.status(403).json({ error: 'Sem permissão para ver a fila de aprovação.' })
   const row = item(req.params.id)
   if (!row) return res.status(404).json({ error: 'Item não encontrado' })
   res.json(apresentar(row))

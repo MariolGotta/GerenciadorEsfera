@@ -49,3 +49,10 @@ test('lista vazia, escolha de todos e erro SMTP sem revelar senha', async () => 
   const row = h.db.getDb().prepare('SELECT * FROM fila_aprovacao WHERE id=?').get(criado.json.id)
   assert.equal(row.status,'erro'); assert.equal(row.erro.includes('senha-inventada'),false)
 })
+
+test('funcionário comum não lê a fila nem um item (só quem pode aprovar)', async () => {
+  assert.equal((await h.request('GET', '/api/aprovacoes', { token: funcionario })).status, 403)
+  assert.equal((await h.request('GET', `/api/aprovacoes/${id}`, { token: funcionario })).status, 403)
+  assert.equal((await h.request('GET', '/api/aprovacoes', { token: admin })).status, 200)
+  assert.equal((await h.request('GET', `/api/aprovacoes/${id}`, { token: admin })).status, 200)
+})
