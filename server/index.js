@@ -86,6 +86,7 @@ app.use('/api/wp',        authMiddleware, require('./routes/wordpress'))
 app.use('/api/docs',      authMiddleware, require('./routes/documents'))
 app.use('/api/time',      authMiddleware, require('./routes/time'))
 app.use('/api/obras',     authMiddleware, require('./routes/obras'))
+app.use('/api/aprovacoes', authMiddleware, require('./routes/aprovacoes'))
 
 // ─── SPA fallback ────────────────────────────────────────────────────────────
 app.get('*', (req, res) => {

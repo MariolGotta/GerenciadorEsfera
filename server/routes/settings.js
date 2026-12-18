@@ -7,7 +7,7 @@ const { segredoDoAmbiente, segredoValido, canonicalizarObrasUrl } = require('../
 
 // Chaves secretas (jwt_secret, trello_token, wp_app_password, totp_secret...):
 // o valor nunca sai pela API; só se informa se está configurado (<chave>_set).
-const SEGREDO = /(secret|token|password|hash)/i
+const SEGREDO = /(secret|token|password|hash|^smtp_pass$)/i
 
 // Login único com o Esfera Obras: valida obras_url (normaliza, sem barra no fim)
 // e obras_sso_secret antes de gravar qualquer coisa. Devolve a mensagem de erro ou null.
@@ -56,9 +56,10 @@ router.get('/', (req, res) => {
 
 // PUT /api/settings — somente owner
 router.put('/', (req, res) => {
-  if (req.user?.role !== 'owner') return res.status(403).json({ error: 'Acesso restrito ao Owner.' })
+  if (req.user?.role !== 'owner' && !(req.user?.role === 'admin' && Object.keys(req.body || {}).every(k => ['smtp_host','smtp_port','smtp_secure','smtp_user','smtp_pass','smtp_from','aprovacao_quem'].includes(k)))) return res.status(403).json({ error: 'Acesso restrito ao Owner.' })
   try {
     const data = req.body
+    if (data.aprovacao_quem !== undefined && !['todos', 'administradores'].includes(data.aprovacao_quem)) return res.status(400).json({ error: 'Escolha de aprovação inválida.' })
     const erroObras = validarObras(data)
     if (erroObras) return res.status(400).json({ error: erroObras })
     for (const [key, value] of Object.entries(data)) {
