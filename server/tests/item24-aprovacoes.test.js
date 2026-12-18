@@ -51,8 +51,13 @@ test('lista vazia, escolha de todos e erro SMTP sem revelar senha', async () => 
 })
 
 test('funcionário comum não lê a fila nem um item (só quem pode aprovar)', async () => {
+  h.db.setSetting('aprovacao_quem', 'administradores')
+  h.createUser('admin24b', 'admin')
+  const adminNovo = await h.login('admin24b')
   assert.equal((await h.request('GET', '/api/aprovacoes', { token: funcionario })).status, 403)
   assert.equal((await h.request('GET', `/api/aprovacoes/${id}`, { token: funcionario })).status, 403)
-  assert.equal((await h.request('GET', '/api/aprovacoes', { token: admin })).status, 200)
-  assert.equal((await h.request('GET', `/api/aprovacoes/${id}`, { token: admin })).status, 200)
+  assert.equal((await h.request('GET', '/api/aprovacoes', { token: adminNovo })).status, 200)
+  assert.equal((await h.request('GET', `/api/aprovacoes/${id}`, { token: adminNovo })).status, 200)
+  h.db.setSetting('aprovacao_quem', 'todos')
+  assert.equal((await h.request('GET', '/api/aprovacoes', { token: funcionario })).status, 200)
 })
