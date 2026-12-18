@@ -196,6 +196,27 @@ function createTables() {
     )
   `)
 
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS reunioes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      cliente_id INTEGER REFERENCES clients(id),
+      titulo TEXT,
+      iniciada_por INTEGER NOT NULL REFERENCES app_users(id),
+      iniciada_em TEXT DEFAULT (datetime('now','localtime')),
+      finalizada_em TEXT,
+      consentimento_por INTEGER NOT NULL REFERENCES app_users(id),
+      consentimento_em TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'gravando' CHECK (status IN ('gravando','gravada','transcrevendo','transcrita','ata_pronta')),
+      audio_arquivo TEXT,
+      audio_mime TEXT,
+      audio_bytes INTEGER NOT NULL DEFAULT 0,
+      pdf_arquivo TEXT,
+      transcricao_texto TEXT,
+      audio_excluido_por INTEGER REFERENCES app_users(id),
+      audio_excluido_em TEXT
+    )
+  `)
+
   // Registro de cada ticket do login único emitido para o Esfera Obras
   db.exec(`
     CREATE TABLE IF NOT EXISTS obras_sso_log (
