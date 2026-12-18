@@ -51,7 +51,14 @@ async function abrirObras(addToast) {
 export default function Sidebar({ unreadEvents = 0, onLogout, currentUser, addToast }) {
   const role = currentUser?.role
   const extraNav = (role === 'admin' || role === 'owner') ? adminNav : employeeNav
-  const nav = [...baseNav, ...extraNav]
+  const [aprovacoes, setAprovacoes] = useState(null)
+  useEffect(() => {
+    const atualizar = () => api.get('/aprovacoes/permissao').then(r => r.data.pode_aprovar ? api.get('/aprovacoes?status=pendente').then(x => setAprovacoes(x.data.length)) : setAprovacoes(null)).catch(() => setAprovacoes(null))
+    atualizar()
+    const timer = setInterval(atualizar, 30000)
+    return () => clearInterval(timer)
+  }, [currentUser])
+  const nav = [...baseNav, ...(aprovacoes !== null ? [{ to:'/aprovacoes', icon:'✉️', label:'Aprovações', count:aprovacoes }] : []), ...extraNav]
 
   // Item "Obras" só aparece quando o servidor diz que o login único está liberado
   const [obrasHabilitado, setObrasHabilitado] = useState(false)
@@ -86,6 +93,7 @@ export default function Sidebar({ unreadEvents = 0, onLogout, currentUser, addTo
           >
             <span className="text-base leading-none">{item.icon}</span>
             <span className="flex-1">{item.label}</span>
+            {item.count > 0 && <span className="bg-amber-400 text-amber-900 text-xs font-bold px-1.5 rounded-full">{item.count}</span>}
             {item.badge && unreadEvents > 0 && (
               <span className="bg-amber-400 text-amber-900 text-xs font-bold px-1.5 py-0.5 rounded-full min-w-[20px] text-center">
                 {unreadEvents > 99 ? '99+' : unreadEvents}
