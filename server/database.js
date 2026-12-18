@@ -217,6 +217,10 @@ function createTables() {
     )
   `)
 
+  const reuniaoCols = db.prepare("PRAGMA table_info(reunioes)").all().map(c => c.name)
+  if (!reuniaoCols.includes('proxima_parte')) db.exec("ALTER TABLE reunioes ADD COLUMN proxima_parte INTEGER NOT NULL DEFAULT 0")
+  if (!reuniaoCols.includes('ultimo_pedaco_em')) db.exec("ALTER TABLE reunioes ADD COLUMN ultimo_pedaco_em TEXT")
+
   // Registro de cada ticket do login único emitido para o Esfera Obras
   db.exec(`
     CREATE TABLE IF NOT EXISTS obras_sso_log (

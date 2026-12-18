@@ -87,6 +87,10 @@ app.use('/api/docs',      authMiddleware, require('./routes/documents'))
 app.use('/api/time',      authMiddleware, require('./routes/time'))
 app.use('/api/obras',     authMiddleware, require('./routes/obras'))
 app.use('/api/aprovacoes', authMiddleware, require('./routes/aprovacoes'))
+app.use('/api/reunioes', (req, res, next) => {
+  if (!req.headers.authorization && typeof req.query.token === 'string') req.headers.authorization = `Bearer ${req.query.token}`
+  next()
+}, authMiddleware, require('./routes/reunioes'))
 
 // ─── SPA fallback ────────────────────────────────────────────────────────────
 app.get('*', (req, res) => {
