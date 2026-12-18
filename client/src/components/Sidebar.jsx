@@ -6,6 +6,7 @@ const baseNav = [
   { to: '/clientes',      icon: '👥', label: 'Clientes' },
   { to: '/projetos',      icon: '📋', label: 'Projetos', badge: true },
   { to: '/documentos',    icon: '📄', label: 'Documentos' },
+  { to: '/reunioes',      icon: '🎙️', label: 'Reuniões' },
   { to: '/horas',         icon: '⏱️', label: 'Horas' },
   { to: '/aniversarios',  icon: '🎂', label: 'Aniversários' },
 ]

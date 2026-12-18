@@ -15,7 +15,8 @@ export default function SettingsPage({ addToast, currentUser }) {
     db_path: '',
     docs_path: '',
     obras_url: '',
-    obras_sso_secret: ''
+    obras_sso_secret: '',
+    smtp_secure: 'false'
   })
   const [emailTeste, setEmailTeste] = useState('')
   const salvarSmtp = async () => {
